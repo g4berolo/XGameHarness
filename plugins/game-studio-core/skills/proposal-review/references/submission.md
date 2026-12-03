@@ -12,8 +12,10 @@ XGS 为 Claude 和 Codex 提供同一个 `xgs_review` 工具，可能带 MCP 服
 | revise | `id`、`operationId`、最新 `revision`/`version`、`title`、读本和原文；只有负责人可改 |
 | resolve | `id`、`commentId`、`operationId`、`status`、`expectedStatus`；任意项目成员明确处理评论，三状态为pending/merged/cancelled |
 | comment | `id`、`operationId`、评论所对应 `version`、`body`；回复另传 `replyTo` |
+| preview | `id`、`target`，只读预览采纳，返回本次 `previewId` 和对应版本 |
+| adopt | `id`、`target`、`previewId`、`operationId`、`reason`，在当前对话请求负责人确认并发布 |
 
-`kind` 为 gdd、systems 或 sprint。`operationId` 是每次逻辑操作的唯一编号，只用字母、数字、下划线和短横线，最长80字符；网络失败重试复用它。服务端决定真实作者，不能传 owner 或伪造意见。正式 adopt/归档不开放给模型工具。
+`kind` 为 gdd、systems 或 sprint。每次写入用新的 UUID 作为 `operationId`，同一次写入的重试复用原编号。服务端从登录身份确定作者与负责人权限。
 
 ## 图示
 
@@ -29,6 +31,9 @@ XGS 为 Claude 和 Codex 提供同一个 `xgs_review` 工具，可能带 MCP 服
 
 先核对项目、分类、标题、读本与原文一致，再调用。成功回复中的编号、版本及位置才是提交依据。冲突先重新 get 并整理最新意见，不覆盖别人更新。工具缺失时提醒更新 XGS/Harness 并新开服务器模式对话，保留 Markdown 草稿，不生成用户必须操作的 JSON，不用 Computer Use 绕过。
 
-GDD/系统正式路径为 design/gdd/，同名读本为 design/digest/；Sprint为 plan/sprints/。负责人在 XGS 预览差异并人工采纳，服务器确认事务成功后候选才归档。本技能可以准备目标和采纳说明，不替人决定。
+## 采纳已有候选
 
-所有评论（含回复、旧版意见）都必须脱离待定，才允许负责人采纳或提出者撤回。无状态的旧评论视为待定。处理保留真实作者及历史；并发冲突刷新后重试，不默默覆盖。撤回和采纳仍是界面人工操作。
+1. 以 `get` 核对候选编号、负责人、当前版本和评论。仍有待定的旧版意见或回复时，先列出待处理项。非负责人可查阅或评论。
+2. 用候选编号和正式文件相对路径调用 `preview`。GDD 和系统设计使用 `design/gdd/` 下的 Markdown 文件，并写入 `design/digest/` 下的同名读本。Sprint 使用 `plan/sprints/` 下的 Markdown 文件。采纳会把候选原文整体写入目标；如果只想给已有 Sprint 补一项，先核对原有任务和完成记录是否完整地保留在候选里。发现意外覆盖时，先向负责人说明。
+3. 用户明确要求采纳后，用同一 `id`、`target` 和返回的 `previewId` 调用 `adopt`，提供可追溯的采纳说明。负责人在当前 XGS 对话的确认卡核对本次写入。取消后结束；若预览已失效，重新读取候选、比较差异并预览，再就新版本发起确认。
+4. 核对回执中的正式目标、采用版本、归档状态和 Git 提交号。响应丢失时先 `get` 核对归档状态与采用路径；同笔操作仍需重试时复用原编号。发布结果尚未确认时如实报告，避免重复创建候选或写入正式文档。

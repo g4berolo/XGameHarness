@@ -1,4 +1,4 @@
 interface:
-  display_name: "整理并提交评审"
-  short_description: "按 GDD 读本规范整理候选、提交 XGS 评审并汇总分版本意见"
+  display_name: "提交、修订与采纳评审"
+  short_description: "向 XGS 提交评审、整理评论，并在负责人确认后采纳为正式文档"
   default_prompt: "使用 $proposal-review 将当前讨论整理成易读候选，核对分类后提交到 XGS 评审台。"

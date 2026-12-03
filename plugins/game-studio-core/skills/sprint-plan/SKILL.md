@@ -1,7 +1,7 @@
 ---
 name: sprint-plan
-description: "Generates a new sprint plan or updates an existing one based on the current milestone, completed work, and available capacity. Pulls context from production documents and design backlogs."
-allowed-tools: Read, Glob, Grep, Write, Edit, Agent
+description: "起草或更新 Sprint、创建和编辑项目任务、调整人员与进度、记录验收或查询状态。新增任务时确认直接写入正式 Sprint 或提交任务评审，按开发者的选择执行。"
+allowed-tools: Read, Glob, Grep, Write, Edit, Agent, AskUserQuestion, mcp__xgs_review__xgs_project_board
 ---
 
 参数：[new|update|status]
@@ -15,9 +15,13 @@ When this skill is invoked:
 
 ## 执行类型与任务拆分（必须）
 
-先读本插件 `docs/task-execution.md`，新建、更新、状态汇报均遵守：[AI]/[HUMAN]标题标签、独立任务与DoD、Tasks末尾的Human Actions & Review、分开汇报进度。不得把人工审核写进AI制作任务的验收条件。
+先读[任务执行规则](../../docs/task-execution.md)。新增任务按“新增任务由开发者选择去向”处理，选择评审的条目转交 `proposal-review`。起草时为每份交付物填写经办人、验收人与验收条件。单份 GDD 的编写和签收共用一张卡；需要另交前置设计决定、测试报告等独立成果时再拆人工项。
 
-## XGS 看板格式契约
+## 工作室实时看板
+
+通过 `xgs_project_board` 读取目标 Sprint、服务器修订和任务。按任务执行规则分页，核对任务编号、经办人、审批人和证据。对已迁或直接建在主看板的任务，使用工具执行用户要求的创建、编辑、改派、进度调整、证据提交、验收与关闭恢复；Sprint 和版本也使用对应 action 管理。保留当前身份权限、修订冲突和幂等重试约束，以服务器回执确认结果；不要改旧文档冒充看板写入。若宿主仍只提供 `list/get`、客户端离线或权限不足，说明哪些改动待处理。只知道旧文档里的编号时先查迁入映射。
+
+## 文件型 Sprint 的格式契约
 
 - 新计划使用 `plan/sprints/sprint-[N].md`，保留 `## Sprint Goal`、`## Capacity`、
   `## Tasks`、`## Definition of Done`。优先级是 Tasks 内的三级标题，不能把
@@ -27,13 +31,23 @@ When this skill is invoked:
 - 每项任务在 DoD 中至少有一条以完整 ID 开头的复选框，例如
   `- [ ] S2-001 验收条件与证据`。`[ ]` 未验收、`[~]` 部分完成、`[x]` 全部验收通过。
   整轮“所有任务完成”的复选框不能替代逐任务记录。Status 是说明，须与 DoD 一致；
-  AI技术任务与人工视觉审核必须拆开，各自按证据标记；遗留混合任务未拆分且尚未全部验收时只能部分完成。不替用户批准，不把源码测试当引擎实测。
+  单项人工签收写入同一行的 Acceptance Criteria，指定版本交付后标“待验收”，取得验收人确认后勾选。独立人工工作另设 ID；源码测试与引擎实测各自记录证据。
 - 更新旧计划时先读原文件并保留文件名、ID、证据和未完成项。若需要规范化结构，
   原位调整标题/列名并保留引用；不能新建一份同内容的 sprint，不能凭叙述自动补 `[x]`。
   旧格式被 XGS 兼容读取不代表它是新计划的推荐格式。
 - 写入后重新读取，核对文件名、Tasks 表、唯一 ID、每项 DoD 关联、状态与证据是否一致；
   有 XGS 源码时可用 `readSprints(projectDir)` 核对实际读取数量和 warnings。
   未运行看板解析时说明只做了格式检查，不宣称客户端已验证。
+
+## 发布仍按文件管理的正式任务
+
+给既有 Sprint 添加正式任务时，只修改指定计划的任务行和对应 DoD。核实现有 ID、任务状态和其他开发者改动，避免重复登记。仅要求本地登记或项目未接文档服务器时，核对正式文件后报告路径及新增 ID。
+
+服务器管理的项目优先使用当前会话的 `xgs_publish_sprint`（可能带 MCP 前缀）。`file` 传本次编辑的 `plan/sprints/…md` 项目相对路径，`taskIds` 列出该文件本次新增的 ID，`operationId` 使用本次发布的 UUID。工具展示改动并请开发者确认发布；等待单写者的成功回执后，报告任务 ID 与提交。超时先核对结果，同一发布重试沿用原 UUID。
+
+旧客户端没有该工具时，使用现有“发布改动”面板核对该 Sprint 的差异，再由开发者确认。若开发者取消、有冲突或缺权限，保留本地改动，报告“已写入本地正式 Sprint，尚未确认发布”。不擅自提交 Git，也不另外建评审候选。
+
+## 文件型计划编排
 
 0. **List existing sprints** — Glob `plan/sprints/*` to see what is already
    planned. (This replaces a frontmatter `context:` block that never executed —
@@ -86,7 +100,7 @@ For `new`:
 ### Human Actions & Review
 | ID | Task | Agent/Owner | Est. Days | Dependencies | Acceptance Criteria | Status |
 |----|------|-------------|-----------|-------------|-------------------|--------|
-| S[N]-H01 | [HUMAN] [独立人工操作或审核；注明必要/可选] | 待指定 | 待估 | [AI任务ID] | [真人执行证据/结论] | Not Started |
+| S[N]-H01 | [HUMAN] [独立人工交付，注明必要/可选] | 待指定 | 待估 | [实际前置依赖] | [交付物及人工操作记录] | Not Started |
 
 ## Carryover from Previous Sprint
 | Task | Reason | New Estimate |
@@ -119,8 +133,8 @@ For `update`:
 
 5. **Edit the existing sprint in place** — never regenerate it, that would discard
    completed status and carryover:
-   1. Read the newest file in `plan/sprints/`.
-   2. Show the current task table and ask which rows to add / remove / re-estimate.
+   1. Read the target sprint in `plan/sprints/`. Use the project's active sprint if no sprint was named and it is unambiguous.
+   2. Match the requested changes to existing tasks and IDs. Ask only if the target sprint or scope remains unclear.
    3. Apply the changes with `Edit` (targeted row edits, not a rewrite).
    4. Move every removed-but-unfinished task into the Carryover table with a reason.
    5. Re-check the capacity total against the remaining days and flag any overflow.
@@ -135,6 +149,7 @@ For `status`:
 ## Progress
 - AI: [完成/总数；无任务则不适用]
 - Human: [完成/总数；待人工ID与负责人]
+- 待验收：[列出已交付的任务编号与验收人，沿用原任务计数]
 - Overall: [必要人工项未完成时不得报告Sprint全部完成]
 
 ### Completed

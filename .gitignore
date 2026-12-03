@@ -16,3 +16,10 @@ __pycache__/
 # archify 的 visual-check 证据：四档视口 × 明暗两套截图 + 回执。
 # 每跑一次都重新生成，入库的是 .json 源、交付的 .html、和 README 用的那张 .png。
 docs/diagrams/*.visual-check.*
+
+# 本地发布、解包验证、测试夹具及独立工作树；保留磁盘文件，不纳入插件源码。
+/tmp/
+
+# 知识库迁移/上传暂存副本；不属于 Harness 插件分发内容。
+/work/xgs-knowledge-staging-20261031/
+/work/civ7-dify-20261109/

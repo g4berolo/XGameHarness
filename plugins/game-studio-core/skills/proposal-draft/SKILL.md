@@ -7,6 +7,8 @@ description: "为多人讨论起草GDD、系统设计或Sprint候选，提供易
 
 参数：主题，分类 gdd / systems / sprint。
 
+收到新增任务的请求，先按[任务执行规则](../../docs/task-execution.md)确认去向。开发者选正式 Sprint 的条目交给 [sprint-plan](../sprint-plan/SKILL.md) 登记；选择任务评审台的条目继续以下候选流程。仅要求起草时可以整理内容，等待提交指示。
+
 需要把讨论整理后提交 XGS、汇总评论或修订已有候选时，在当前任务中读取并执行 [proposal-review](../proposal-review/SKILL.md)，不要要求用户另行调用技能。起草是准备步骤；用户已要求新增评审或选择修订旧案时，必须继续用 XGS 原生工具完成提交与核验，不能停在本地文件。
 
 运行时适配：读取本插件 `docs/codex-runtime.md`。Codex 用 `$proposal-draft` 或读取本文件，Claude 使用插件技能入口；相对路径从本文件向上两级为插件根。
@@ -14,11 +16,11 @@ description: "为多人讨论起草GDD、系统设计或Sprint候选，提供易
 1. 读取现有正式设计、相关决策及当前Sprint，核对设计前提。区分已定事实、建议和待决定事项。
 2. 与用户讨论2–4种方案及取舍，收敛到待讨论候选；不能把讨论中的偏好写成团队已批准决定。
 3. 依照 `rules/design-docs.md` 和 write-digest 技能的读本规则，写出便于其他专业同事阅读的完整说明：目的、运行方式、取舍、例子及需要讨论的问题。不要只是技术原文摘要；具体数值只以原文为准。
-4. 技术原文遵守 design-system 的结构；Sprint遵守 sprint-plan 和 `docs/task-execution.md`，分离[AI]与[HUMAN]任务及验收，保留独立人工审核。
+4. 技术原文遵守 design-system 的结构。Sprint 遵守 sprint-plan 和 `docs/task-execution.md`：单项交付在原任务指定验收人，有独立交付的人工工作单列 [HUMAN]。
 5. 将读本与技术原文保存为不覆盖人工改动的 Markdown 草稿；开发者不需要查看或编写 JSON。
 6. 用户要求新增评审或选择修订旧案时，按 proposal-review 技能调用 XGS 原生 xgs_review 工具。新建使用 submit；修订先 get 当前候选，保留 id 并携带最新 revision/version 调用 revise，再 get 同一 id 核对已保存的读本、原文和版本。用户已选择修订旧案即已授权该次候选修订，不重复询问是否提交，不创建同名新案替代。
 7. 汇总讨论时引用候选版本和意见作者，保留分歧，不虚构评论、身份或批准。新版本不能把旧版意见当作新版认可。
-8. 只有负责人在XGS预览正式文档并明确采纳后，才转换正式文档并归档候选。AI不得直接编辑 `team/reviews/`、伪造采纳记录或修改正式GDD来绕过此流程。
+8. 负责人明确要求将已有候选转正时，直接衔接 [proposal-review 的对话采纳流程](../proposal-review/SKILL.md#5-在对话中采纳已有候选)。用原生工具预览拟写入的文件，再发起采纳；负责人在当前对话的确认卡决定是否发布。正式写入和归档由服务器完成。
 
 本地草稿即使同步到其他机器，也不代表已进入评审或已获认可。以原生工具确认的候选编号和版本为提交证据。
 

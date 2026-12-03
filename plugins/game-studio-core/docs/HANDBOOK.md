@@ -34,7 +34,7 @@
 | 从零想一个游戏点子 | `/brainstorm` | 引导式创意工作坊 → 产出 `design/gdd/game-concept.md`；深挖愿景可再 spawn `game-studio-core:creative-director` subagent |
 | 把游戏概念拆成系统清单 | `/map-systems` | 概念 → 系统依赖图 + 设计优先级 → `design/gdd/systems-index.md` |
 | 看项目现在到什么阶段、缺什么 | `/project-stage-detect` | 全仓库扫描 → 阶段判定 + 缺口清单 + 下一步建议 |
-| 排 sprint | `/sprint-plan` | 拉取 milestone/backlog/velocity → sprint 计划；复杂排期 spawn `game-studio-core:producer` |
+| 排 sprint | `/sprint-plan` | 工作室项目通过看板工具查询和修改任务、人员、进度及验收，独立项目使用计划文件；复杂排期交给 `game-studio-core:producer` |
 | 估工作量 | `/estimate` | 复杂度 + 依赖 + 历史速度 → 带置信度的估算 |
 | 查范围蔓延(scope creep) | `/scope-check` | 现行范围 vs 原计划 diff，量化膨胀并给砍单建议 |
 | 里程碑复盘 / go-no-go | `/milestone-review` | 完成度 + 质量 + 风险 → go/no-go 建议 |
@@ -47,7 +47,7 @@
 | **想改某个系统但还没想清楚怎么改** | `/explore-design` | **不产出任何文件**的探索：读现有 GDD + 上下游 + 代码 → 摆 2-4 条路线和取舍 → 收束成一个决定再转 `/design-system`。结论只活在对话里，聊完必须收 |
 | **写一个系统的策划案** | `/design-system` | **2f 先用大白话跟你确认「这系统打算做成什么样」再动笔**（索引里那一行系统描述不等于被批准的设计前提 —— 不确认就可能写完几百行才发现前提就不对）。然后定档，档位记在文档头的 `Rigor` 字段（**不是** systems-index 里那个表优先级的 `Tier`）：**Lite**（默认，意图/改动/非目标/验收）或 **Full**（8 段，仅高风险）。升级判据 = 动 2 个以上系统接口 / 改核心循环 / 涉经济 / 影响存档 / 涉联机 / 全新系统（已登记进索引≠已设计）。两档都必须带 `设计前提` / `已定决策摘要` / `本篇用到的新词` 三节 —— 前两节让约束**留在文件里**而不是随简报消失，第三节防止 agent 造完词再用这套词问你拿主意。增量落盘 `design/gdd/` |
 | 给项目成员发便条、跟进回复和归档 | `/team-memo` | XGS 接收发送回执，完成后归档入项目仓库 |
-| 整理讨论、提交候选与汇总多人意见 | `/proposal-review` | 按 GDD 读本规则整理，用 XGS 原生工具直接提交评审；评论按版本追溯，正式采纳由负责人操作 |
+| 提交候选、整理意见或采纳评审 | `/proposal-review` | 按 GDD 读本规则整理候选，按版本追溯评论。负责人可在 XGS 对话中预览并确认写入正式文档。 |
 | 评审策划案 | `/design-review` | 按档位查完整性（Lite 查 4 项、Full 查 8 段，**不拿 8 段量 Lite**）+ 一致性 + 可实现性 + 实现细节是否混入，交给程序前必跑 |
 | 顶层玩法框架拿不准 | spawn `game-studio-core:game-designer` | 核心循环 / 系统拆解层面的设计问题 |
 | 数值公式 / 算例 / 曲线细化 | spawn `game-studio-core:systems-designer` | 公式推导、对位算例、交互矩阵 |
@@ -203,7 +203,7 @@
    **不接服务器的项目没有这一步**，一个仓就够，那是正常用法不是简化版。
 
 **项目目录契约**（hooks/skills 依赖的约定，按需 lazy 创建，缺失静默降级）：
-`design/gdd/`（策划案）｜`plan/`（sprint/milestone）｜`plan/stage.md`（**阶段 SoT**，
+`design/gdd/`（策划案）｜`plan/`（里程碑、文件型 Sprint 与旧计划来源；已迁任务以 XGS 主看板为准）｜`plan/stage.md`（**阶段 SoT**，
 frontmatter `current_stage` + sub-phase 矩阵；/project-init 必建）｜
 `team/session-state|session-logs|memo/{identity}/`｜`docs/architecture/`（ADR）｜
 `.claude/rules|team.json|harness-config.json`

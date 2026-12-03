@@ -21,14 +21,14 @@
 | QA | | | | |
 | **Total** | | | | |
 
-<!-- 起草前阅读本插件 docs/task-execution.md。Task标题使用[AI]/[HUMAN]；人工审核不混入AI制作验收。 -->
+<!-- 起草前阅读本插件 docs/task-execution.md。Task 标题使用 [AI]/[HUMAN]。单份交付物的签收使用同一行的验收人；独立人工产物另列任务。 -->
 ## Tasks
 
 ### Must Have (Critical Path)
 
 | ID | Task | Agent/Owner | Est. Days | Dependencies | Acceptance Criteria | Status |
 |----|------|-------------|-----------|-------------|-------------------|--------|
-| S[N]-001 | [AI] [独立交付任务] | | | None | | Not Started |
+| S[N]-001 | [AI] [独立交付任务] | [经办人] | | None | 验收人：[成员]。核对[指定版本、交付物和通过条件]。 | Not Started |
 | S[N]-002 | [AI] [独立交付任务] | | | S[N]-001 | | Not Started |
 
 ### Should Have
@@ -47,7 +47,7 @@
 
 | ID | Task | Agent/Owner | Est. Days | Dependencies | Acceptance Criteria | Status |
 |----|------|-------------|-----------|-------------|-------------------|--------|
-| S[N]-H01 | [HUMAN] [必要：独立人工操作或审核] | 待指定 | 待估 | S[N]-001 | [指定版本的真人操作/批准记录] | Not Started |
+| S[N]-H01 | [HUMAN] [必要：独立人工交付] | 待指定 | 待估 | [实际前置依赖] | [人工产物和可核对的操作记录] | Not Started |
 
 ## Carryover from Sprint [N-1]
 
