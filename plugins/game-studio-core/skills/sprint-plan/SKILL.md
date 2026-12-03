@@ -103,7 +103,7 @@ For `new`:
 ### Human Actions & Review
 | ID | Task | Agent/Owner | Est. Days | Dependencies | Acceptance Criteria | Status |
 |----|------|-------------|-----------|-------------|-------------------|--------|
-| S[N]-H01 | [HUMAN] [独立人工操作或审核；注明必要/可选] | 待指定 | 待估 | [AI任务ID] | [真人执行证据/结论] | Not Started |
+| S[N]-H01 | [HUMAN] [独立人工交付，注明必要/可选] | 待指定 | 待估 | [实际前置依赖] | [交付物及人工操作记录] | Not Started |
 
 ## Carryover from Previous Sprint
 | Task | Reason | New Estimate |

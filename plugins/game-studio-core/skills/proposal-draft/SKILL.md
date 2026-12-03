@@ -17,7 +17,7 @@ description: "起草GDD、系统设计或Sprint方案，确认评审草案或直
 1. 读取现有正式设计、相关决策及当前Sprint，核对设计前提。区分已定事实、建议和待决定事项。
 2. 与用户讨论2–4种方案及取舍，收敛到待讨论候选；不能把讨论中的偏好写成团队已批准决定。
 3. 依照 `rules/design-docs.md` 和 write-digest 技能的读本规则，写出便于其他专业同事阅读的完整说明：目的、运行方式、取舍、例子及需要讨论的问题。不要只是技术原文摘要；具体数值只以原文为准。
-4. 技术原文遵守 design-system 的结构；Sprint遵守 sprint-plan 和 `docs/task-execution.md`，分离[AI]与[HUMAN]任务及验收，保留独立人工审核。
+4. 技术原文遵守 design-system 的结构；Sprint遵守 sprint-plan 和 `docs/task-execution.md`，对单项交付在原任务指定验收人，具有独立结果的人工工作另列 [HUMAN]。
 5. 按已选择的去向保存原文和读本。直接正式的 GDD/系统按 design-system 写原文与读本并更新任务资料；Sprint 则按任务执行规则交给 sprint-plan 写入所选正式计划或看板，不生成 GDD。不执行下面的候选提交步骤；选择草案时继续。开发者不需要查看或编写 JSON。
 6. 用户要求新增评审或选择修订旧案时，按 proposal-review 技能调用 XGS 原生 xgs_review 工具。新建使用 submit；修订先 get 当前候选，保留 id 并携带最新 revision/version 调用 revise，再 get 同一 id 核对已保存的读本、原文和版本。用户已选择修订旧案即已授权该次候选修订，不重复询问是否提交，不创建同名新案替代。
 7. 汇总讨论时引用候选版本和意见作者，保留分歧，不虚构评论、身份或批准。新版本不能把旧版意见当作新版认可。

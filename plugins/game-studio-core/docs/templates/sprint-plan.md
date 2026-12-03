@@ -22,7 +22,7 @@
 | **Total** | | | | |
 
 <!-- 本模板仅用于文件型 Sprint。起草前阅读本插件 docs/task-execution.md。
-ID 独立成列，不重复进 Task 标题；Task 使用 [AI]/[HUMAN]，人工审核不混入 AI 制作验收。
+ID 独立成列，不重复进 Task 标题；Task 使用 [AI]/[HUMAN]，单项交付在原行列明验收人，独立人工交付另列。
 保留已有 S[N]-H01、-P 等历史 ID 和引用，不盲目重编号。
 XGS 实时看板使用纯 title、kind、category、sprintId，sprintCode 由服务器生成；不照抄本表标题标签。
 XGS 排期用 plannedStart/plannedEnd，未知日期不推造。 -->
@@ -32,7 +32,7 @@ XGS 排期用 plannedStart/plannedEnd，未知日期不推造。 -->
 
 | ID | Task | Agent/Owner | Est. Days | Dependencies | Acceptance Criteria | Status |
 |----|------|-------------|-----------|-------------|-------------------|--------|
-| S[N]-001 | [AI] [独立交付任务] | | | None | | Not Started |
+| S[N]-001 | [AI] [独立交付任务] | [经办人] | | None | 验收人：[成员]。核对[指定版本、交付物和通过条件]。 | Not Started |
 | S[N]-002 | [AI] [独立交付任务] | | | S[N]-001 | | Not Started |
 
 ### Should Have
@@ -51,7 +51,7 @@ XGS 排期用 plannedStart/plannedEnd，未知日期不推造。 -->
 
 | ID | Task | Agent/Owner | Est. Days | Dependencies | Acceptance Criteria | Status |
 |----|------|-------------|-----------|-------------|-------------------|--------|
-| S[N]-H01 | [HUMAN] [必要：独立人工操作或审核] | 待指定 | 待估 | S[N]-001 | [指定版本的真人操作/批准记录] | Not Started |
+| S[N]-H01 | [HUMAN] [必要：独立人工交付] | 待指定 | 待估 | [实际前置依赖] | [人工产物和可核对的操作记录] | Not Started |
 
 ## Carryover from Sprint [N-1]
 
