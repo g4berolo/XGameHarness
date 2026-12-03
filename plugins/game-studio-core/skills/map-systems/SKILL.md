@@ -204,16 +204,17 @@ Present a summary of the document:
 - First 3 systems in the design order
 - Any high-risk items
 
-Ask: "May I write the systems index to `design/gdd/systems-index.md`?"
-
-Wait for approval. Write the file only after "yes."
+Use `design/gdd/systems-index.md` as the formal path of the project systems index.
+For an XGS review draft, save the source and reader at their proposal paths and
+pass this fixed `formalPath` to `proposal-review` when submitting. For direct
+formal delivery, apply the author's selected delivery mode to this same path.
 
 ### Step 5c: Update Session State
 
 After writing, update `team/session-state/{identity}/active.md` with:
 - Task: Systems decomposition
-- Status: Systems index created
-- File: design/gdd/systems-index.md
+- Status: Record the actual stage (draft, submitted for review, or formal).
+- File: Record the actual source path and, for a draft, its formal target.
 - Next: Design individual system GDDs
 
 ---

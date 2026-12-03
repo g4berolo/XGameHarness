@@ -23,20 +23,12 @@ A system name argument is **required**. If missing, fail with:
 > Run `/map-systems` first to create the systems index, then use this skill
 > to write individual system GDDs."
 
-Normalize the system name to kebab-case for the filename (e.g., "combat system"
-becomes `combat-system`).
-
-**If the argument is not ASCII** (a Chinese system name, say), kebab-case does not
-apply. Derive the filename in this order, and state which one you used:
-
-1. An English filename already recorded for that system in `systems-index.md`
-   (the Design Doc column, or an English name in the row)
-2. The convention the project's existing GDD filenames follow — Glob
-   `design/gdd/*.md` and match it
-3. If neither settles it, ask the user for the filename before creating anything
-
-Never transliterate silently: a filename nobody can predict is worse than one
-question. The document *title* stays in the user's language regardless.
+Keep the document title in the author's language. Reuse the proposal's registered
+`formalPath`, or the exact formal document path specified by the task or the system's
+Design Doc entry in `systems-index.md`. An existing Chinese filename stays valid.
+For a new file, use lowercase English kebab-case (e.g. `combat-system.md`).
+When the task and index leave the filename open, suggest a short English name to
+the author for confirmation. See [正式文档路径](../../docs/design-delivery.md#确定正式文档路径).
 
 ---
 

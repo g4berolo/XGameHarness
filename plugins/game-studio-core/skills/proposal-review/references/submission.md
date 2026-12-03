@@ -7,13 +7,20 @@ XGS 为 Claude 和 Codex 提供同一个 `xgs_review` 工具，可能带 MCP 服
 | action | 用途与必要参数 |
 | --- | --- |
 | list | 当前项目候选摘要及当前身份 |
-| get | `id`，读取该候选全部版本、读本和评论 |
-| submit | `operationId`、`kind`、`title`、`reader`、`source`；可用 `readerFile`/`sourceFile` 代替正文 |
+| pending_comments | `id`，只读该候选所有版本的待定评论和回复，包含评论编号、所属版本和全文 |
+| get_version | `id` 和可选 `version`，读取一版的读本和技术原文。省略时读最新版。使用评论或版本目录中的内容版本标识，数字修订号用于写入时的并发校验 |
+| get | `id`，查看权限、评论、版本目录，以及所选版本的正文。可传 `version` 指定历史版本 |
+| submit | `operationId`、`kind`、`title`、`reader`、`source`，以及已确定的 `formalPath`；可用 `readerFile`/`sourceFile` 代替正文 |
 | revise | `id`、`operationId`、最新 `revision`/`version`、`title`、读本和原文；以 `get` 返回的 `item.capabilities.canRevise` 为准 |
 | resolve | `id`、`commentId`、`operationId`、`status`、`expectedStatus`；任意项目成员明确处理评论，三状态为pending/merged/cancelled |
 | comment | `id`、`operationId`、评论所对应 `version`、`body`；回复另传 `replyTo` |
+| targets | `id`，列出已有正式文件，可核对原路径和同名目标 |
+| setTarget | `id`、`target`、最新 `revision`/`version`、`operationId`。登记或更换开放候选的正式路径，保留正文版本 |
+| preview | `id`、正式 `target`，读取正式文件、候选版本及对应的基线哈希 |
+| adopt | `id`、`operationId`、`reason`，以及本次预览的 `target`、`revision`、`version`、`expectedFormalHash`、`expectedDigestHash` |
+| withdraw | `id`、`operationId`、最新 `revision`/`version`、`reason` |
 
-`kind` 为 gdd、systems 或 sprint。`operationId` 是每次逻辑操作的唯一编号，只用字母、数字、下划线和短横线，最长80字符；网络失败重试复用它。服务端决定真实作者，不能传 owner 或伪造意见。正式 adopt/归档不开放给模型工具。
+`kind` 为 gdd、systems 或 sprint。每次写操作生成一个 UUID 作为 `operationId`，网络失败重试时沿用。服务端根据当前项目和登录人记录操作身份。
 
 ## 图示
 
@@ -29,9 +36,15 @@ XGS 为 Claude 和 Codex 提供同一个 `xgs_review` 工具，可能带 MCP 服
 
 先核对项目、分类、标题、读本与原文一致，再调用。成功回复中的编号、版本及位置才是提交依据。冲突先重新 get 并整理最新意见，不覆盖别人更新。工具缺失时提醒更新 XGS/Harness 并新开服务器模式对话，保留 Markdown 草稿，不生成用户必须操作的 JSON，不用 Computer Use 绕过。
 
-GDD/系统正式路径为 design/gdd/，同名读本为 design/digest/；Sprint为 plan/sprints/。候选负责人、项目评审管理员或已绑定任务的当前指定审批人在 XGS 预览差异并明确采纳，服务器确认事务成功后候选才归档。本技能可以准备目标和采纳说明，不替人决定。
+## 正式采纳与撤回
 
-所有评论（含回复、旧版意见）都必须脱离待定，才允许有相应权限的成员采纳或撤回。无状态的旧评论视为待定。处理保留真实作者及历史；并发冲突刷新后重试，不默默覆盖。撤回和采纳仍是界面人工操作。
+用 `get` 读取候选的 `formalPath`。新建和修订可传该字段，普通修订省略时沿用原值。按[正式文档路径](../../../docs/design-delivery.md#确定正式文档路径)为旧候选补选目标；已有正式文件须按原路径更新。当前成员有修订或采纳权限且目标明确后，用 `setTarget` 保存路径，再 `get` 取得最新状态供预览。实际变更只增加记录修订号，保留原读本、技术原文和评论所绑定的版本。
+
+查看当前会话实际提供的参数和动作。旧工具尚不能保存 `formalPath` 时，在其支持的 `preview`、`adopt` 中显式传入同一正式路径。若当前只能从界面采纳，初次新建系统清单时，在「新建文档 → 文档名称」填 `systems-index`；旧界面的「正式文档路径」填 `design/gdd/systems-index.md`。以正式回执确认发布。
+
+用 `preview` 比较正式内容与候选。用户已明确要求转正时继续调用 `adopt`，原样使用预览返回的版本号和两个哈希，包括表示尚无该文件的 `null`。只要求预览时返回差异。冲突后重新读取和预览；若内容或目标已改变，核对是否仍符合原决定。以服务器的正式发布回执为准。
+
+采纳和撤回都要求全部评论及回复已处理，包括旧版意见。用户明确撤回时填写其指定或上下文已明确的原因，调用 `withdraw` 并回读 `withdrawn` 状态。原文、评论、既有版本和撤回记录可在评审台归档区查阅。
 
 ## 与任务绑定
 
