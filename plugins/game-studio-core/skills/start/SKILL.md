@@ -105,8 +105,12 @@ status with no "待完成" section.
 
 ### 3. Ask Task Type
 
-Use AskUserQuestion to present task-oriented options. All options are
-available to everyone — no role gating in this version.
+Present all four options. If the current session exposes a native question
+tool (AskProjectQuestion in remote XGS sessions, or AskUserQuestion), call
+it with the question and choices below.
+Otherwise print the question and the four choices as an ordinary Markdown
+list, and invite the developer to reply with A–D or describe another task.
+Do not emit `cindy-ui`, JSON button definitions, or a simulated tool call.
 
 Question (in Chinese): "这次要做什么？"
 
