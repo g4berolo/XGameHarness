@@ -19,7 +19,7 @@
 - 修订已登记的候选时沿用 `formalPath`。标题、Sprint、评论或正文变化都可以继续指向同一文件。
 - 为旧文档起草更新时，核对关联任务的交付目标、系统索引中的设计文档和现有正式文件。沿用实际路径，包括既存中文名和原有目录层级。多条路径冲突时向起草人确认。
 - 固定交付物沿用技能定义的路径。系统清单为 `design/gdd/systems-index.md`，游戏概念为 `design/gdd/game-concept.md`，设计支柱为 `design/gdd/game-pillars.md`。系统清单中某个系统的 GDD 单独按索引登记。Sprint 计划在 `plan/sprints/` 中沿用本期已有文件，新计划使用 `sprint-<期号>.md`。
-- 新的普通 GDD 使用小写英文单词、数字和连字符，例如 `design/gdd/time-and-seasons.md`。任务或索引已经明确文件名时直接采用；没有约定时，给起草人一个简短英文建议，由其确认。GDD 的正式读本沿用原文的相对位置和文件名，放在 `design/digest/`。
+- 新的普通 GDD 文件名可使用汉字、小写英文字母和数字，可用连字符分词，例如 `design/gdd/种田与资源.md` 或 `design/gdd/time-and-seasons.md`。任务或索引已经明确文件名时直接采用。没有约定时，按项目现有命名习惯建议一个简短名称，由起草人确认。GDD 的正式读本沿用原文的相对位置和文件名，放在 `design/digest/`。
 
 ## 每次交付更新原任务的关联资料
 

@@ -25,10 +25,10 @@ A system name argument is **required**. If missing, fail with:
 
 Keep the document title in the author's language. Reuse the proposal's registered
 `formalPath`, or the exact formal document path specified by the task or the system's
-Design Doc entry in `systems-index.md`. An existing Chinese filename stays valid.
-For a new file, use lowercase English kebab-case (e.g. `combat-system.md`).
-When the task and index leave the filename open, suggest a short English name to
-the author for confirmation. See [正式文档路径](../../docs/design-delivery.md#确定正式文档路径).
+Design Doc entry in `systems-index.md`. When the task and index leave the filename
+open, suggest a short name in the project's naming style for the author to confirm,
+such as `种田与资源.md` or `combat-system.md`.
+See [正式文档路径](../../docs/design-delivery.md#确定正式文档路径) for the naming rules.
 
 ---
 
