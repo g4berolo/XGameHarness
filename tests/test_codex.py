@@ -269,9 +269,15 @@ class CodexIntegration(unittest.TestCase):
         for name in ("PLUGIN_ROOT", "CODEX_THREAD_ID"):
             env.pop(name, None)
         def claude(action):
-            return subprocess.run([sys.executable, str(HOOK), action], cwd=self.project,
-                                  input=json.dumps({"cwd": str(self.project), "session_id": "c1"}),
-                                  env=env, capture_output=True, encoding="utf-8", check=True)
+            result = subprocess.run([sys.executable, str(HOOK), action], cwd=self.project,
+                                    input=json.dumps({"cwd": str(self.project), "session_id": "c1"}),
+                                    env=env, capture_output=True, encoding="utf-8", errors="replace",
+                                    timeout=30)
+            if result.returncode:
+                # Include both streams. Some Windows shell launchers report failures on stdout.
+                self.fail(f"Claude {action} exited {result.returncode}, PATH bash={bash!r}\n"
+                          f"stderr: {result.stderr[-1500:]!r}\nstdout: {result.stdout[-800:]!r}")
+            return result
         task = self.project / "team/session-state/tester/sessions/20261201-handoff.md"
         task.parent.mkdir(parents=True)
         task.write_text("# 跨端交接\n- 状态：进行中", encoding="utf-8")
