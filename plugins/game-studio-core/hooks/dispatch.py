@@ -76,11 +76,13 @@ def rule_paths(data: dict) -> list[str]:
     else:
         return []
     if isinstance(patch, str):
-        names.extend(re.findall(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$", patch, re.M))
+        # Normalize only the line endings, preserving spaces in literal paths.
+        names.extend(re.findall(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$",
+                                patch.replace("\r\n", "\n"), re.M))
     return list(dict.fromkeys(names))
 
 
-def rules_context(root: Path, data: dict) -> str:
+def rules_context(root: Path, data: dict, *, index=False, reset=False) -> str:
     # Reuse tested glob semantics without running the legacy hook main function.
     spec = importlib.util.spec_from_file_location("rule_parser", PLUGIN / "hooks/inject-rules.py")
     module = importlib.util.module_from_spec(spec)
@@ -92,12 +94,124 @@ def rules_context(root: Path, data: dict) -> str:
             paths.append((cwd / item).resolve().relative_to(root).as_posix())
         except ValueError:
             continue
-    matched = []
+    marker = None
+    previous = {}
+    if data.get("session_id"):
+        host = "codex" if os.environ.get("PLUGIN_ROOT") or os.environ.get("CODEX_THREAD_ID") else "claude"
+        try:
+            directory = safe_path(root, ".claude/state/rules-injected")
+            marker = safe_path(directory, f"{host}-{session_key(data)}.json")
+            if not reset:
+                previous = load_json(marker)
+                if not isinstance(previous, dict):
+                    previous = {}
+        except (OSError, ValueError):
+            marker = None
+    matched, current = [], dict(previous)
     for path in sorted((root / ".claude/rules").glob("*.md")):
-        patterns, _body = module.parse_frontmatter(read(path))
-        if any(module.glob_match(name, pattern) for name in paths for pattern in patterns):
-            matched.append(path.relative_to(root).as_posix())
-    return ("编辑前读取并遵守匹配的项目规则：\n" + "\n".join(matched)) if matched else ""
+        relative = path.relative_to(root).as_posix()
+        try:
+            if not path.resolve().is_relative_to(root) or not path.is_file():
+                continue
+            text = read(path)
+        except (OSError, UnicodeError):
+            # Keep the other constraints and the SessionStart memory hint.
+            current.pop(relative, None)
+            matched.append(f"{relative} 无法读取，请核对文件权限与 UTF-8 编码。")
+            continue
+        patterns, body = module.parse_frontmatter(text)
+        if index and patterns:
+            matched.append(relative + " → " + ", ".join(patterns))
+            continue
+        if not index and patterns and not any(module.glob_match(name, pattern) for name in paths for pattern in patterns):
+            continue
+        checksum = digest(text)
+        if previous.get(relative) != checksum:
+            current[relative] = checksum
+            matched.append(f"## {relative}\n{body.strip()}")
+        elif not index and data.get("hook_event_name") == "PreToolUse":
+            matched.append(relative + "（本会话已载入）")
+    if marker and (reset or current != previous):
+        try:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text(json.dumps(current), encoding="utf-8")
+            if reset:
+                cutoff = datetime.now().timestamp() - 7 * 86400
+                for old in marker.parent.glob("*.json"):
+                    if re.fullmatch(r"(?:codex|claude)-[0-9a-f]{24}\.json", old.name) and old.stat().st_mtime < cutoff:
+                        old.unlink(missing_ok=True)
+        except OSError:
+            pass  # Cache failure can repeat the rule but never suppress it.
+    heading = "项目规则索引，首次编辑前按路径核对正文，终端写入也需遵循：" if index else "编辑相关文件时遵循下列项目规则："
+    return heading + "\n" + "\n".join(matched) if matched else ""
+
+
+def commit_scope(arguments: str) -> tuple[bool, list[str]]:
+    """Only interpret common, literal options. Never execute command text."""
+    import shlex
+    parser = shlex.shlex(arguments, posix=True, punctuation_chars=";&|")
+    parser.whitespace_split = True
+    parser.escape = parser.commenters = ""
+    paths, all_tracked, literal = [], False, False
+    for word in parser:
+        if word in (";", "&&", "||", "|", "&"):
+            break
+        if literal:
+            paths.append(word)
+        elif word == "--":
+            literal = True
+        elif word in ("--all", "-a"):
+            all_tracked = True
+        elif word.startswith(("--message=", "--file=", "--author=", "--date=", "--trailer=")):
+            continue
+        elif word in ("--message", "--file", "--author", "--date", "--trailer", "-F", "-C", "-c"):
+            next(parser, None)
+        elif re.match(r"^-[aqsv]*m", word):
+            flags, _, message = word.partition("m")
+            all_tracked |= "a" in flags
+            if not message:
+                next(parser, None)
+        elif word in ("--amend", "--no-edit", "--no-verify", "--quiet", "--allow-empty",
+                      "--signoff", "--only", "--no-gpg-sign", "--verbose", "--reset-author"):
+            continue
+        elif re.fullmatch(r"-[aqvsno]+", word):
+            all_tracked |= "a" in word
+        elif word.startswith("-"):
+            raise ValueError("未识别的提交选项")
+        else:
+            paths.append(word)
+    if any("$" in p or chr(96) in p or ">" in p for p in paths):
+        raise ValueError("动态路径")
+    return all_tracked, paths
+
+
+def commit_files(target: Path, arguments: str):
+    all_tracked, paths = commit_scope(arguments)
+    worktree = all_tracked or bool(paths)
+    base = Path(git(target, "rev-parse", "--show-toplevel")).resolve()
+    # A named-path commit takes those working-tree files only. -a uses tracked
+    # worktree content. A normal commit must always use staged blobs verbatim.
+    args = ["diff", "--no-renames", "--name-only", "-z", "--diff-filter=ACMT"]
+    if not worktree:
+        args.append("--cached")
+    elif git(target, "rev-parse", "--verify", "HEAD"):
+        args.append("HEAD")
+    else:
+        args = ["ls-files", "--full-name", "-z", "--cached"]
+    result = subprocess.run(["git", "-C", str(target), *args, "--", *paths],
+                            capture_output=True, timeout=10, check=True)
+    names = result.stdout.decode("utf-8").split("\0")
+
+    def content(name):
+        if worktree and name in names:
+            file = safe_path(base, name)
+            if (base / name).is_symlink() or not file.is_file():
+                return None
+            return file.read_bytes()
+        result = subprocess.run(["git", "-C", str(base), "show", ":" + name], capture_output=True, timeout=10)
+        return result.stdout if not result.returncode else None
+
+    return base, names, content
 
 
 def validate_git(root: Path, data: dict) -> tuple[list[str], list[str]]:
@@ -119,32 +233,45 @@ def validate_git(root: Path, data: dict) -> tuple[list[str], list[str]]:
         return [], ["Git 校验未执行：命令先改变目录。请在明确的 workdir 中运行 git。"]
     if match.group(4) == "push":
         return [], ["推送前确认本次构建／测试证据和目标分支。hook 不代表发布授权。"]
-    result = subprocess.run(["git", "-C", str(target), "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"],
-                            capture_output=True, timeout=10)
-    if result.returncode:
-        return [], ["Git 暂存区不可读，校验未执行。"]
+    if re.search(r"\bgit\s+(?:add|reset|restore|rm|mv)\b", command[:match.start()]):
+        return [], ["同一命令将修改暂存区，请以实际提交索引校验为准。"]
+    try:
+        target, staged, content = commit_files(target, command[match.end():].split("\n")[0])
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return [], ["未能确认这次提交范围，请核对实际提交索引。"]
     errors, warnings = [], []
-    staged = result.stdout.decode("utf-8", errors="replace").split("\0")
-    who = identity(project_root(target))
-    team = load_json(project_root(target) / ".claude/team.json")
-    admin = team.get("identities", {}).get(who, {}).get("role") == "admin"
+    # The working roster informs warnings only. Even a broken roster must not
+    # suppress JSON validation of the actual commit (including the roster).
+    try:
+        project = project_root(target)
+        who = identity(project)
+        team = load_json(project / ".claude/team.json")
+        admin = team.get("identities", {}).get(who, {}).get("role") == "admin"
+    except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+        who, admin = None, False
+        warnings.append("未能读取 .claude/team.json 或核对 Git 身份，本次未检查跨成员的会话记录。")
     for name in filter(None, staged):
         if name.startswith("team/session-state/") and who and not admin and not name.startswith(f"team/session-state/{who}/"):
             warnings.append("涉及其他成员的会话状态：" + name)
-        if name.endswith(".json"):
-            blob = subprocess.run(["git", "-C", str(target), "show", ":" + name], capture_output=True, timeout=10)
-            if blob.returncode:
-                warnings.append("无法读取暂存文件：" + name)
-                continue
-            try:
-                json.loads(blob.stdout.decode("utf-8-sig"))
-            except (ValueError, UnicodeError) as exc:
-                errors.append(f"{name}: {exc}")
+        if not name.endswith(".json") and not name.startswith("client/Source/"):
+            continue
+        try:
+            blob = content(name)
+            if blob is None:
+                warnings.append("无法读取提交文件：" + name)
+            elif name.endswith(".json"):
+                json.loads(blob.decode("utf-8-sig"))
+            elif re.search(rb"(?:TODO|FIXME|HACK)(?:[^(]|$)", blob):
+                warnings.append(f"{name} 有未标注经办人的 TODO / FIXME")
+        except (ValueError, UnicodeError) as exc:
+            errors.append(f"{name}: {exc}")
+        except OSError:
+            warnings.append("无法读取提交文件：" + name)
     for pack in sorted({n.split('/')[1] for n in staged if n.startswith('plugins/') and n.count('/') > 2}):
         versions = []
         for host in ("claude", "codex"):
             file = f"plugins/{pack}/.{host}-plugin/plugin.json"
-            text = git(target, "show", ":" + file)
+            text = content(file)
             if text:
                 try:
                     versions.append(json.loads(text).get("version"))
@@ -162,6 +289,26 @@ def memory_context(root, data, action):
     """Same index, retrieval instructions and task path for both runtimes."""
     try:
         who = session_memory.local_identity(root)
+        session_memory.directories(root, who)  # validate the identity before any checkpoint
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
+        return None, f"身份未确认，跳过任务记忆写入。{exc}"
+    if action == "start" and data.get("session_id"):
+        try:
+            host = "codex" if os.environ.get("PLUGIN_ROOT") or os.environ.get("CODEX_THREAD_ID") else "claude"
+            manifest = load_json(PLUGIN / f".{host}-plugin/plugin.json")
+            target = safe_path(root, f".claude/state/hook-{host}.json")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            # Observations are local and optional. No task, identity or session data.
+            import tempfile
+            with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=target.parent, delete=False) as tmp:
+                json.dump({"at": datetime.now(timezone.utc).isoformat(), "version": manifest["version"]}, tmp)
+            try:
+                os.replace(tmp.name, target)
+            finally:
+                Path(tmp.name).unlink(missing_ok=True)
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    try:
         index, rows = session_memory.refresh(root, who)
         if action not in ("start", "compact"):
             return who, ""
@@ -182,7 +329,7 @@ def memory_context(root, data, action):
         return who, "\n".join(hint)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         print(f"任务记忆索引未更新：{exc}", file=sys.stderr)
-        return None, "未能刷新工作记忆。检查 .claude/team.json 和 team/session-state/README.md，不写入未知身份目录。"
+        return who, "任务记忆索引暂时不可用，按需核对个人 sessions 目录。已保留原索引。"
 
 
 def codex(action: str, data: dict) -> int:
@@ -202,7 +349,7 @@ def codex(action: str, data: dict) -> int:
             snapshots = root / f".codex/state/sessions/{who}/{session_key(data)}"
             if snapshots.exists():
                 message.append(f"本地检查点（含未提交摘要快照）：{snapshots}")
-        context(event, "\n".join(message))
+        context(event, "\n".join(message + [data.get("_rule_index", "")]))
     elif action == "gaps":
         missing = [p for p in ("AGENTS.md", "plan/stage.md", ".claude/team.json", ".codex/harness.json") if not (root / p).exists()]
         context(event, "项目接入缺项：" + ", ".join(missing) + "；运行 $project-init。" if missing else "")
@@ -225,25 +372,30 @@ def codex(action: str, data: dict) -> int:
             if any(suggestions._keyword_hit(key, prompt) for key in hints.get(role, ())):
                 found.append(path.stem)
         context(event, "可用专家：" + ", ".join(found) + "。按项目规则将独立子任务或复核委派给匹配专家，简单任务由主代理完成。" if found else "")
-    elif action == "rules":
-        context(event, rules_context(root, data))
     elif action == "git":
         errors, warnings = validate_git(root, data)
         if warnings:
             context(event, "\n".join(warnings))
         if errors:
-            print("Invalid staged JSON:\n" + "\n".join(errors), file=sys.stderr)
+            print("Invalid JSON in commit:\n" + "\n".join(errors), file=sys.stderr)
             return 2
     elif action in ("compact", "checkpoint", "end"):
         who, hint = memory_context(root, data, action)
         checkpoint(root, data, event, who)
         if action == "compact":
-            context(event, hint)
+            context(event, hint + "\n" + data.get("_rule_index", ""))
     return 0
 
 
 def main() -> int:
     action = sys.argv[1]
+    if action == "index":
+        # Native pre-commit receives GIT_INDEX_FILE from Git, including partial commits.
+        root = Path.cwd()
+        errors, warnings = validate_git(root, {"tool_input": {"command": "git commit"}})
+        for note in warnings + errors:
+            print(note, file=sys.stderr)
+        return 2 if errors else 0
     raw = sys.stdin.read()
     data = json.loads(raw) if raw.strip() else {}
     if not isinstance(data, dict):
@@ -254,7 +406,18 @@ def main() -> int:
     # payloads may carry one too, and matching on it silently downgraded Claude sessions
     # to the Codex one-line reminders.
     is_codex = bool(os.environ.get("PLUGIN_ROOT") or os.environ.get("CODEX_THREAD_ID"))
-    if is_codex:
+    if action == "rules":
+        root = project_root(data.get("cwd") or os.getcwd())
+        context(data.get("hook_event_name") or "PostToolUse", rules_context(root, data))
+        return 0
+    if action in ("start", "compact"):
+        root = project_root(data.get("cwd") or os.getcwd())
+        index = rules_context(root, data, index=True, reset=True)
+        if is_codex:
+            data["_rule_index"] = index
+        elif index:
+            print(index, flush=True)
+    if is_codex or action == "git":
         return codex(action, data)
     if action in ("start", "compact", "checkpoint", "end"):
         who, hint = memory_context(project_root(data.get("cwd") or os.getcwd()), data, action)
@@ -262,8 +425,6 @@ def main() -> int:
             print(hint, flush=True)
         if action == "checkpoint" or (not who and action in ("compact", "end")):
             return 0
-    if action == "rules" and data.get("hook_event_name") == "PreToolUse":
-        return 0  # The legacy rule injector only emits PostToolUse output.
     path = PLUGIN / "hooks" / LEGACY[action]
     command = [sys.executable, str(path)] if path.suffix == ".py" else ["bash", str(path)]
     return subprocess.run(command, input=raw, encoding="utf-8", cwd=data.get("cwd") or os.getcwd()).returncode

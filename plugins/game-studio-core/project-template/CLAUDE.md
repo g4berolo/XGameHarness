@@ -2,7 +2,7 @@
 
 > harness（skills / agents / hooks / 流程规则）由 `XGameHarness` 插件市场提供
 > （`g4berolo/XGameHarness` — `game-studio-core` + `unreal-pack`），随该仓库
-> 发布新版本后显式更新。R2 中文输出规则由插件 UserPromptSubmit hook 逐条注入。
+> 发布新版本后显式更新。默认中文回复，保留标识符和日志原文。提交说明与合并请求按本项目约定。
 > 通用流程文档（agent-process-rules / context-management / team-memo-protocol /
 > rules-mechanism）见插件 docs/ 目录，需要时按需 Read。
 
@@ -57,6 +57,8 @@ XGameHarness 插件 hook 每条 prompt 自动注入；被用户指出违规时�
 段落 + 不辩解。
 
 
-## AI执行与人工任务分离
+## 任务与验收
+
+当前 Sprint 和工作室便条分别核对在线项目看板与收件箱，未读完或离线时标明未知。旧文件仅用于追溯，独立文件型项目按实际约定维护。
 
 起草、拆解、估算、执行或汇报任务时，遵守本插件 `docs/task-execution.md`（相对插件根目录）。实时看板用纯任务名 title 和独立 kind/category/sprintId 字段，显示编号 sprintCode 由服务器生成；文件型计划在 Task 标题标[AI]或[HUMAN]，编号单列并保留历史 ID。单项交付由原任务的验收人签收；独立人工产物或前置决策另设 ID、验收及状态；文件型 Sprint 末尾集中列人工项，但前置人工依赖仍按需先执行。AI完成不等于人工批准或Sprint完成，分别统计进度。不得升级时静默重写既有项目计划。

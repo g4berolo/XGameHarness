@@ -6,13 +6,13 @@
 > 与 `.claude/rules/` 保持为共享项目数据；已有的 `CLAUDE.md` 是项目知识文件，Codex 按需读，
 > 不是另一个运行时的工具授权。已授权的日常修改不因旧模板审批措辞再次停下。
 
-通用 agent 行为规则。由 game-studio-core 的 SessionStart hook 每 session 全量注入，视同 CLAUDE.md 级指令（无需在项目 CLAUDE.md 里 @ 引入）。适用所有 main agent / subagent / skill。
+通用规则供 Claude 和 Codex 主代理、专家和技能共用。启动提示按需提供索引和必要约束，执行时以项目实际文件及当前授权为准。
 
 ---
 
 ## R1 Verify-before-label
 
-**Rule**: 向用户呈现选项（AskUserQuestion option label / Plan 阶段 recap / 任务描述）前，必须先 Read 目标文件 header + Status，验证当前真实状态。不直抄以下来源 vocabulary 作为 work label:
+呈现项目现状或任务选项前，按来源核实目标。文档查实际内容和状态，看板查服务器当前修订。下面的材料只能作为线索。
 
 - `team/session-state/{identity}/active.md` 的 "下一步" 条目
 - ADR 章节标题（描述原始决策时刻，常相对 pre-pivot baseline）
@@ -34,7 +34,7 @@
    Grep "Status|Review History|design-review" [target-file]   # 验证 status word 时效
    ```
 2. 若 Status 含 "Provisional — 待 X 后冻结" 模式，主动 grep X 是否已满足，避免把 "待冻结" 当 "未起草"
-3. option label 必须可追溯至 *verified file state*，不可纯凭 session-state notes 或 ADR vocabulary
+3. 任务描述以最新可核查记录为准，无法核实时标明未知。
 4. 若 label 与文件状态冲突（如 active.md 说 "重写" 但 GDD APPROVED），在 option description 注 stale 警告或先 fix vocabulary 再呈现
 
 ---
@@ -49,9 +49,9 @@
 - 任务计划 / Phase 命名 / 状态汇报
 - TaskCreate subject + description
 
-**例外（保持英文 / 原文）**:
+**按项目约定或原文保留**
 - Code (C++/Blueprint identifier / 注释中已有英文模式按既有风格)
-- Git commit message / PR title / body（项目惯例 — 见 `git log` 历史均英文）
+- 提交说明、合并请求标题和正文遵循用户要求与项目约定。项目指定中文就使用中文，未约定时参考同仓库近期惯例。
 - 技术名词：类名、枚举值、API 签名、UE 内置概念（`UWorldSubsystem` / `FInstancedStruct` / `Lumen` 等）
 - 引用文件路径 / GDD 章节命名按既有 codebase 命名匹配（中文则中文，英文则英文）
 - Error message / log 原文不翻译
@@ -87,22 +87,15 @@
 
 ## R3 Path-scoped rules awareness
 
-**Rule**: 编辑 `.claude/rules/*.md` frontmatter `paths:` 匹配的文件时，对应规则会通过 SessionStart hook + PostToolUse hook 自动注入 agent context。Agent 必须按注入的 rules 校验所有 Edit/Write 操作，不能假装没看到。
-
-**Why**: rules 是 path-scoped 强约束（如 `design/gdd/**` 必须 8 section / 双向依赖 / 可测试 AC）。SessionStart 全量加载 + PostToolUse 按 path 注入是 XGameHarness 自定义 convention 而非 Claude Code 官方机制，agent 看到 system reminder 中 "Active Rule:" / "Path-Scoped Rules" 段时应视同 CLAUDE.md @ 引入的指令对待。
-
-**How to apply**:
-
-1. session 启动时若 system reminder 含 `=== Path-Scoped Rules ===` 段，**完整读完**所有列出的 rule 文件
-2. Edit `.claude/rules/*.md` `paths:` 匹配的文件后，若 tool result 含 `additionalContext` 注入新 rule，**立即按新 rule 校验本次和后续 Edit**
-3. 如对 rule 有歧义或与其他指令冲突，明示问用户哪条优先，不要自行判断
-4. 项目若自建了 `.claude/docs/rules-reference.md` 索引则以其为准，否则直接列 `.claude/rules/*.md`；机制原理 + 加新 rule 流程见本插件 `docs/rules-mechanism.md`
+1. 启动时查看项目规则索引。首次修改前用项目相对路径匹配 `.claude/rules/*.md` 的 `paths`，核对所有命中的规则，再编辑。文件迁移同时检查源路径和目标路径。
+2. 宿主支持时，Hook 在编辑前提供匹配正文，按会话和内容指纹避免重复注入。规则变更或上下文压缩后重新核对。缺少 Hook、工具未覆盖或只看到索引时，主动读取匹配正文。
+3. 兼顾项目定制规则和当前任务。命中多条时先看职责边界，真正冲突且无法按指令优先级解决时再询问。修改后补到的约束也要回查本次改动。
 
 ---
 
 ## R4 Subagent invocation pattern
 
-任务匹配时主动使用已安装的技能。遇到可独立验证的子问题，或需要独立复核时，委派给适合且可用的子代理。简单任务由主代理直接完成；主代理负责整合结果并验证。遵循用户本轮的限制和宿主实际提供的权限。
+对可独立验证的子问题和需要独立复核的工作，在本轮授权与宿主能力范围内主动委派，无需逐次确认提示词。简单任务由主代理直接完成。主代理负责整合结果并验证。委派不扩大权限，人工签收、发布、外部发送仍按实际授权执行。
 
 **关键平台事实 — agent 名必须带插件前缀**：插件提供的 subagent，其 agent type 是 `<插件名>:<agent名>`（如 `game-studio-core:producer`）。传裸名会被直接拒绝：
 
@@ -172,34 +165,10 @@ spawn game-studio-core:economy-designer subagent: audit design/gdd/economy.md
 
 ## R5 Skill-first 路由
 
-**Rule**: 主 agent 接到任何任务，动手前**必须**先对照可用 skills（速查表 =
-XGameHarness 插件 `docs/HANDBOOK.md` § 1 + system prompt 中的 skill 列表）检查
-是否有匹配 skill。这是**强制流程，不是可选建议**（参照 superpowers 的
-"mandatory workflows, not suggestions" 模式）。
-
-**判定顺序**：
-
-1. **有匹配 skill** → 直接用 Skill tool 调用，不要徒手复刻其流程（徒手复刻 =
-   丢失该 skill 固化的结构、模板与检查项）
-2. **目标模糊 / 用户不确定做什么 / 明显是多步工作流** → 调 `/how-to-do`
-   （主推入口 — 目标澄清 + 手册检索 + 完整建议流程），任何时间任何情况均可用
-3. **确认无匹配** → 自行处理，但在回应中留一句"本任务无匹配 skill，直接处理"
-   的判定痕迹（防静默跳过）
-
-**与 R4 的边界**：skill 是流程指令（主 agent 自己执行），命中即可直接调用；
-独立子任务与复核按 R4 委派，主代理对交付负责。
-
-**Why**: RichLethe P31 review 曾发现 7 个 subagent 零调用；skill 同样存在
-"装了但被遗忘"问题——主 agent 默认倾向徒手做而不查工具箱。触发点前移到
-任务开始时强制自检，成本一次扫表，收益是流程资产真正被复用。
-
-**How to apply**:
-
-1. 每个新任务（用户消息含行动请求时）第一步：心中对照 HANDBOOK § 1 分组
-   （立项规划 / 写策划案 / 写代码 / 美术 / 运维）扫一遍
-2. 命中但用户没点名 → 直接调用并告知"本任务走 /xxx skill"；用户明确拒绝后不再坚持
-3. 用户说"不知道下一步干嘛"/"帮我推进" → `/how-to-do` 无参数模式
-4. 判定为无匹配时，若事后发现其实有匹配 skill，视同 R5 违规——承认 + 改用 skill 重做
+- 按工作目标选用已安装的技能。用户点名或任务明确匹配时，使用相关技能及其适用检查。宿主没有 Skill 工具时，读取对应 SKILL.md。目录和场景可查 [操作手册](HANDBOOK.md)。
+- 简单、明确的修复直接完成并验证。没有合适技能时直接处理，无需报告匹配过程。发现遗漏时核对已有结果，补齐缺少的检查或产物，不重放已生效的写操作。
+- 用户需要路线建议或目标尚不明确时使用 `/how-to-do`。步骤多本身不要求额外确认。只在关键选择未定、信息不足或超出授权范围时询问。
+- 新增任务去向未定时仍请开发者选择评审草案或直接正式。已有选择就沿用。独立复核按 R4，正式采纳、验收和发布分别遵守对应流程。
 
 ---
 
@@ -220,6 +189,6 @@ XGameHarness 插件 `docs/HANDBOOK.md` § 1 + system prompt 中的 skill 列表�
 
 新增项目任务时先按 `docs/task-execution.md` 确认去向。开发者未指明时，询问直接加入正式 Sprint，还是先提交任务评审台。
 
-在 XGS 工作室查询、审查或分配已迁入的 Sprint 任务时，按同一文件的“在 XGS 核对当前看板”读取实时数据。
+在 XGS 工作室查询、审查或分配已迁入的 Sprint 任务时，按同一文件的“在 XGS 读取与操作当前看板”读取实时数据。
 
 起草、拆解、估算、执行或汇报任务时，遵守本插件 `docs/task-execution.md`（相对插件根目录）。实时看板用纯任务名 title 和独立 kind/category/sprintId 字段，显示编号 sprintCode 由服务器生成；文件型计划在 Task 标题标[AI]或[HUMAN]，编号单列并保留历史 ID。单项交付由原任务的验收人签收；独立人工产物或前置决策另设 ID、验收及状态；文件型 Sprint 末尾集中列人工项，但前置人工依赖仍按需先执行。AI完成不等于人工批准或Sprint完成，分别统计进度。不得升级时静默重写既有项目计划。

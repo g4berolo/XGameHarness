@@ -2,6 +2,8 @@
 managed-by: XGameHarness/unreal-pack
 paths:
   - "client/Source/*Tests/**"
+  - "client/Source/**/tests/**"
+  - "client/Source/**/Tests/**"
   - "tests/**"
 ---
 
@@ -9,10 +11,7 @@ paths:
 
 适用于本项目自动化测试代码（`UAutomationTest` 模块）。
 
-> **path 说明** — UBT 只扫 `<项目>/Source`，所以 UE 测试模块必须落在 Source 树内，
-> 默认 `client/Source/<项目>Tests/**`；仓库根的 `tests/**` 作兜底保留。接入时按本项目
-> 实际测试目录改 frontmatter 的 `paths:`，改完记得删掉 `managed-by` 行以免被同步覆盖
-> （见 `/sync-rules`）。
+项目可按模块建立 `<项目>Tests/`，也可将用例就近放在所属层的 `tests/` 或 `Tests/`。沿用项目现有结构，不因规则匹配不到就移动源码。使用其他布局时按项目补充路径，保留定制规则。
 
 - 测试命名: `Test_[System]_[Scenario]_[ExpectedResult]` 模式
 - 每个测试明确 **Arrange / Act / Assert** 三段

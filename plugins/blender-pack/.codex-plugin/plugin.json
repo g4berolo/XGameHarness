@@ -1,6 +1,6 @@
 {
   "name": "blender-pack",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Local Blender modeling, reference-driven revisions, multiview review and game-asset export.",
   "author": {
     "name": "G4ber"

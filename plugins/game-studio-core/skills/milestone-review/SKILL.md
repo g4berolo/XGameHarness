@@ -15,8 +15,7 @@ When this skill is invoked:
 
 1. **Read the milestone definition** from `plan/milestones/`.
 
-2. **Read all sprint reports** for sprints within this milestone from
-   `plan/sprints/`.
+2. 按[统一读取步骤](../../docs/task-execution.md#统一读取步骤)查 `xgs_project_board`，覆盖本里程碑下并行和已结束的 Sprint。历史完成率用结期时的记录，缺少快照时注明未知。结转任务按编号去重，区分各期承诺与当前归属。旧 `plan/sprints/` 仅作历史参考或用于仍以文件管理的计划。
 
 3. **Scan the codebase** for TODO, FIXME, HACK markers that indicate
    incomplete work.

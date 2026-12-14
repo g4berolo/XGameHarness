@@ -46,7 +46,7 @@ Analyze project structure and content:
 - Read `plan/stage.md` — `current_stage` from its frontmatter, sub-phase status
   from its matrix. (There is no `plan/stage.txt`; it was merged into the
   frontmatter so the two could not drift.)
-- Check for sprint plans in `plan/sprints/`
+- 按[统一读取步骤](../../docs/task-execution.md#统一读取步骤)从 `xgs_project_board` 核对所有进行中的 Sprint。已迁计划不以 `plan/sprints/` 推断当前进度。明确标出阶段表与看板差异，无法读取时保留未知。
 - Look for milestone definitions in `plan/milestones/`
 - Find risk register in `plan/risk-register/`
 
@@ -59,9 +59,7 @@ Analyze project structure and content:
 - Count ADRs (Architecture Decision Records)
 - Check for overview/index documents
 
-**Tests** (`tests/`):
-- Count test files
-- Estimate test coverage (rough heuristic)
+**测试** 检查项目约定的测试模块、源码下就近的 `tests/` 和仓库根 `tests/`。区分测试文件数量、实际执行结果与覆盖率。
 
 ### 2. Classify Project Stage
 

@@ -9,7 +9,7 @@ paths:
 适用于本项目 UMG / Common UI C++ 代码（默认 `client/Source/**/UI/**`，按项目结构
 调整 frontmatter 的 `paths:`）。
 
-> **当前 path 占位** — UI 主要在 BP（`W_*.uasset`），C++ 子目录尚未建立。当 UI C++ 代码 land 时本规则自动激活。
+界面实现可直接使用 UMG、Common UI、Slate 和 Widget。保持业务逻辑独立，面板通过项目约定的接口读取状态或提交变更。
 
 - UI **从不持有或直接修改游戏状态** — display only；通过 GameplayMessage / Delegate / `UGameStateSubsystem` 请求变更
 - 所有 user-facing 文本通过 `FText::FromStringTable()` / 本地化系统 — 禁止硬编码 `FString` 给玩家看

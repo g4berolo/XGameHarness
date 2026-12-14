@@ -268,7 +268,10 @@ def sync(args) -> int:
                                   encoding="utf-8")
         state["schemaVersion"] = 1
         state.pop("sources", None)
-        state["versions"] = {m["name"]: m["version"] for _, m in packs}
+        versions = {m["name"]: m["version"] for _, m in packs}
+        if state.get("versions") != versions:
+            writer.actions.append("UPDATE .codex/harness.json " + json.dumps(versions))
+        state["versions"] = versions
         if not args.dry_run:
             local = safe_path(root, SOURCES)
             local.parent.mkdir(parents=True, exist_ok=True)
@@ -344,9 +347,11 @@ def doctor(root: Path) -> int:
         if not (root / rel).is_file():
             issues.append("MISSING " + rel)
     state = load_json(root / ".codex/harness.json")
-    for relative in state.get("managedFiles", {}):
+    for relative, expected in state.get("managedFiles", {}).items():
         if not safe_path(root, relative).is_file():
             issues.append("MISSING managed file " + relative)
+        elif digest(read(safe_path(root, relative))) != expected:
+            print("CUSTOMIZED (preserve) " + relative)
     if "sources" in state:
         issues.append("LEGACY .codex/harness.json records machine-local plugin paths; "
                       "rerun sync to move them to " + SOURCES)
@@ -354,6 +359,19 @@ def doctor(root: Path) -> int:
     for pack, source in (local if isinstance(local, dict) else {}).items():
         if not (Path(source) / ".codex-plugin/plugin.json").is_file():
             issues.append("STALE source " + pack + ": rerun sync from the installed plugin")
+    for pack, synced in state.get("versions", {}).items():
+        source = CORE if pack == "game-studio-core" else local.get(pack) if isinstance(local, dict) else None
+        active = load_json(Path(source) / ".codex-plugin/plugin.json").get("version") if source else None
+        print(f"{pack}: project={synced}, source={active or 'unknown'}" +
+              (" (sync --dry-run)" if active and active != synced else ""))
+    for host in ("claude", "codex"):
+        try:
+            event = load_json(safe_path(root, f".claude/state/hook-{host}.json"))
+            stamp = str(event.get("at", ""))[:40] if isinstance(event, dict) else ""
+            recent = f"{event.get('version', '?')} at {stamp}" if stamp else "unverified"
+        except (OSError, ValueError):
+            recent = "unverified"
+        print(f"{host}: host trust=unverified, last local SessionStart={recent!r}")
     for path in sorted((root / ".codex/agents").glob("*.toml")):
         try:
             data = tomllib.loads(read(path))

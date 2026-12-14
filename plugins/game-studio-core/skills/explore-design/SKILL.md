@@ -49,7 +49,7 @@ harness 里其余 skill 都以「产出一份文档」为终点。但游戏设�
 - `plan/stage.md` —— frontmatter 的 `current_stage` + 当前阶段未完成的 Critical 行
 - `design/gdd/systems-index.md` —— 状态为 In Design / 有 Open Questions 的系统
 - 各 GDD 的 `## Open Questions` 段 —— 这里天然堆着「还没想清楚的事」
-- XGS 在线收件箱（用 team-memo 查询）和旧文件 `team/memo/{identity}/open/` —— 未处理的 memo
+- 涉及团队便条时按 [team-memo](../team-memo/SKILL.md) 查询，区分在线收件箱、旧文件和不可用状态。
 
 ---
 
@@ -99,7 +99,7 @@ snapshot)，不能只读 header 就下判断。说「这个系统已经设计完
 不可能收敛，应该走 `/prototype` + `/playtest-report` 去测，而不是继续在
 `/explore-design` 里推演。
 
-**可以 spawn subagent 拿专业输入**（遵守 R4，spawn 前把提示模板给用户确认）：
+**专家协作** 按 R4 和当前授权委派独立分析，主代理负责核验和整合。涉及实际设计选择时由开发者决定。
 
 | 探索的东西 | spawn |
 |---|---|

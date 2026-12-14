@@ -4,7 +4,7 @@
 
 ## XGS 实时便条
 
-用 [team-memo](../skills/team-memo/SKILL.md) 或 XGS 收件箱发送。起草保留在本机；服务器接受后双方可以查看同一条便条、回复和更新清单。收件人离线时可在重新连接后补收。工作中的便条由服务器持久保存，发送、回复和勾选均不产生项目 Git 提交。最初发起人确认目标达成并归档时，服务器单写者将最终 Markdown 写入 `team/memo/{recipient}/closed/` 并推送。待发送、待归档都需要在相应回执成功后才算完成。
+用 [team-memo](../skills/team-memo/SKILL.md) 或 XGS 收件箱发送。起草保留在本机；服务器接受后双方可以查看同一条便条、回复和更新清单。收件人离线时可在重新连接后补收。工作中的便条由服务器持久保存，发送、回复和勾选均不产生项目 Git 提交。最初发起人确认目标达成并归档，或具备 `canManageMemos` 的管理员按授权代归档时，服务器单写者将最终 Markdown 写入 `team/memo/{recipient}/closed/` 并推送。待发送、待归档都需要在相应回执成功后才算完成。
 
 实时收发按最后发言人轮转，`from` / `to` 始终保留最初双方身份：
 
@@ -18,7 +18,7 @@
 
 界面从上到下显示最新回复、较早回复、原文；每次新回复重新提醒对方。查看或勾选不改变收发方向，归档也不以所有条件勾选为自动触发器。归档保存全部往来，不删除旧回复。`pending_archive` 仍是待归档，推送成功后才是 `archived`；重试不产生重复归档。旧版已进入归档队列的记录保留当时的确认人，已归档历史不改写。
 
-下文的 `open/` 传递步骤适用于既有 Git 便条和独立文件工作流。
+XGS 中旧文件便条按工具能力使用 `legacyList`、`legacyCheck`、`legacyClose`。下文的 `open/` 传递步骤仅适用于明确选择文件协作的独立项目。移动、删除、提交和推送分别遵循用户授权与项目约定，不能用它们替代在线便条服务。
 
 ## 路径结构
 
@@ -140,7 +140,7 @@ git log -- team/memo/                # 文件便条及实时便条的最终归�
 
 **不适用场景**:
 
-- Sprint task 分配 → `plan/sprints/sprint-XXX.md`
+- Sprint 任务分配使用 [sprint-plan](../skills/sprint-plan/SKILL.md)，已迁任务以服务器看板为准。
 - 里程碑级 handoff → `team/handoff/HANDOFF.md`
 - 即时讨论 → IM 工具
 - 给自己留备忘 → `team/session-state/{identity}/sessions/<任务键>.md` 或个人备忘
@@ -154,7 +154,7 @@ git log -- team/memo/                # 文件便条及实时便条的最终归�
 
 ## /start 行为
 
-详 `${CLAUDE_PLUGIN_ROOT}/skills/start/SKILL.md`（随插件分发，项目侧无 .claude/skills/）。
+详 `${CLAUDE_PLUGIN_ROOT}/skills/start/SKILL.md`（随插件分发）。
 
 在 XGS 中同时用 `xgs_memo` 查看当前登录人的在线收件箱；仅本地文件可用时，注明当前显示的是文件便条。文件扫描步骤：
 

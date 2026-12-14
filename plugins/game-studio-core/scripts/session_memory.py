@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -95,21 +96,34 @@ def render(rows):
     return "\n".join([*lines, END])
 
 
+@contextmanager
+def index_lock(cache):
+    """Release on process exit, even if the worker crashes during refresh."""
+    with checked(cache, "index.guard").open("a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+            handle.seek(0)
+            acquire = lambda: msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            acquire = lambda: fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for _ in range(50):
+            try:
+                acquire()
+                break
+            except OSError:
+                time.sleep(.04)
+        else:
+            raise ValueError("索引正在更新，稍后重试")
+        yield
+
+
 def refresh(root, who):
     home, cache = directories(root, who)
     index = checked(home, "active.md")
     cache.mkdir(parents=True, exist_ok=True)
     # Serialize the scan as well as the replace, so an older scan cannot win.
-    lock = checked(cache, "index.lock")
-    for _ in range(50):
-        try:
-            lock.mkdir()
-            break
-        except FileExistsError:
-            time.sleep(.04)
-    else:
-        raise ValueError(f"索引正在更新，稍后重试。若上次异常退出，请检查 {lock}")
-    try:
+    with index_lock(cache):
         before = index.read_bytes() if index.exists() else None
         original = before.decode("utf-8") if before is not None else ""
         rows = list(scan(home, cache))
@@ -133,8 +147,6 @@ def refresh(root, who):
             finally:
                 Path(tmp.name).unlink(missing_ok=True)
         return body, rows
-    finally:
-        lock.rmdir()
 
 
 def search(root, who, terms, history=False):

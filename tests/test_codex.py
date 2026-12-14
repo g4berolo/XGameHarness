@@ -155,6 +155,45 @@ class CodexIntegration(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual("ue-cpp-readability.md" in result.stdout, applies)
 
+    def test_crlf_patch_matches_exact_paths_and_file_suffixes(self):
+        self.init()
+        rules = self.project / ".claude/rules"
+        for name in ("source", "destination", "added", "removed"):
+            (rules / (name + ".md")).write_text(
+                f'---\npaths:\n  - "test files/{name}.md"\n---\nBODY_{name}\n', encoding="utf-8")
+        patch = "\r\n".join((
+            "*** Begin Patch", "*** Update File: test files/source.md",
+            "*** Move to: test files/destination.md", "*** Add File: test files/added.md",
+            "*** Delete File: test files/removed.md",
+            "*** Update File: client/Source/NineHundred/Private/UI/Test.cpp", "*** End Patch"))
+        result = self.hook("rules", {"tool_name": "apply_patch", "hook_event_name": "PreToolUse",
+                                     "tool_input": {"input": patch}})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for marker in ("BODY_source", "BODY_destination", "BODY_added", "BODY_removed", "ue-cpp-readability.md"):
+            self.assertIn(marker, result.stdout)
+
+    def test_unreadable_rule_keeps_other_rules_and_session_memory(self):
+        self.init()
+        rule = self.project / ".claude/rules/aaa.md"
+        valid = '---\npaths:\n  - "design/gdd/**"\n---\nRESTORED_RULE\n'
+        rule.write_bytes(b"\xff")
+        start = self.hook("start")
+        self.assertEqual(start.returncode, 0, start.stderr)
+        for marker in ("aaa.md 无法读取", "design-docs.md", "team/session-state/tester/active.md"):
+            self.assertIn(marker, start.stdout)
+        self.assertTrue((self.project / "team/session-state/tester/active.md").is_file())
+        inp = {"hook_event_name": "PreToolUse", "tool_input": {"file_path": "design/gdd/map.md"}}
+        result = self.hook("rules", inp)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("aaa.md 无法读取", result.stdout)
+        self.assertIn("## .claude/rules/design-docs.md", result.stdout)
+        rule.write_text(valid, encoding="utf-8")
+        self.assertIn("RESTORED_RULE", self.hook("rules", inp).stdout)
+        rule.write_bytes(b"\xff")
+        self.assertIn("aaa.md 无法读取", self.hook("rules", inp).stdout)
+        rule.write_text(valid, encoding="utf-8")
+        self.assertIn("RESTORED_RULE", self.hook("rules", inp).stdout)
+
     def test_checkpoint_uncommitted_and_session_isolation(self):
         self.init()
         active = self.project / "team/session-state/tester/active.md"
@@ -242,6 +281,11 @@ class CodexIntegration(unittest.TestCase):
         self.assertEqual(self.hook("checkpoint").returncode, 0)
         self.assertIn("另一轮交接", claude("start").stdout)
         self.assertIn("另一轮交接", claude("compact").stdout)
+        for host in ("claude", "codex"):
+            record = json.loads((self.project / f".claude/state/hook-{host}.json").read_text(encoding="utf8"))
+            self.assertEqual(set(record), {"at", "version"})
+            version = json.loads((CORE / f".{host}-plugin/plugin.json").read_text(encoding="utf8"))["version"]
+            self.assertEqual(record["version"], version)
         self.assertNotIn("跨端交接", (task.parents[1] / "active.md").read_text(encoding="utf-8"))
 
     def test_unknown_identity_does_not_write_shared_memory(self):
@@ -249,6 +293,63 @@ class CodexIntegration(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((self.project / "team").exists())
         self.assertFalse((self.project / ".codex/state").exists())
+
+    def test_commit_selection_matches_intended_files(self):
+        self.init()
+        a, b = self.project / "a.json", self.project / "另一个文件.md"
+        a.write_text("{}", encoding="utf-8")
+        b.write_text("base", encoding="utf-8")
+        self.git("add", "--", a.name, b.name)
+        self.git("commit", "-qm", "fixture")
+        a.write_text("{bad", encoding="utf-8")
+        b.write_text("changed", encoding="utf-8")
+        for cmd in ("git commit -am one", "git commit --all -m x", "git commit -m two -- a.json"):
+            self.assertEqual(self.hook("git", {"tool_input":{"cmd":cmd}}).returncode, 2, cmd)
+        self.git("add", "--", a.name)
+        cmd = 'git commit -m "只提交文档" -- "另一个文件.md"'
+        self.assertEqual(self.hook("git", {"tool_input":{"cmd":cmd}}).returncode, 0)
+        # Exercise the native callback under Git's temporary partial index.
+        hook = self.project / ".git/hooks/pre-commit"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text(f'#!/bin/sh\nexec "{Path(sys.executable).as_posix()}" "{HOOK.as_posix()}" index\n',encoding="utf-8")
+        hook.chmod(0o755)
+        self.git("-c", "core.hooksPath=.git/hooks", "commit", "-qm", "partial", "--", b.name)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.git("-c", "core.hooksPath=.git/hooks", "commit", "-qm", "broken")
+
+    def test_path_rule_lifecycle_across_hosts(self):
+        self.init()
+        file = self.project / ".claude/rules/extra.md"
+        file.write_text('---\npaths:\n  - "design/gdd/**"\n  # reading\n  - "design/digest/**" # note\n---\nUNIQUE_BODY\n', encoding="utf-8")
+        inp = {"hook_event_name":"PreToolUse","tool_input":{"file_path":"design/digest/map.md"}}
+        self.assertNotIn("UNIQUE_BODY", self.hook("start").stdout)
+        self.assertIn("UNIQUE_BODY", self.hook("rules", inp).stdout)
+        self.assertNotIn("UNIQUE_BODY", self.hook("rules", inp).stdout)
+        file.write_text(file.read_text(encoding="utf-8").replace("UNIQUE_BODY","BODY_V2"),encoding="utf-8")
+        self.assertIn("BODY_V2", self.hook("rules",inp).stdout)
+        self.hook("compact")
+        self.assertIn("BODY_V2", self.hook("rules",inp).stdout)
+        env = {k:v for k,v in os.environ.items() if k not in ("PLUGIN_ROOT","CODEX_THREAD_ID")}
+        result = subprocess.run([sys.executable,str(HOOK),"rules"],cwd=self.project,env=env,
+                                input=json.dumps({**inp,"session_id":"thread-a"}),capture_output=True,encoding="utf-8",check=True)
+        self.assertIn("BODY_V2", result.stdout)
+
+    def test_memory_lock_recovery_and_checkpoint_when_index_invalid(self):
+        self.init()
+        cache = self.project / ".claude/state/memory/tester"
+        (cache / "index.lock").mkdir(parents=True)
+        index = self.project / "team/session-state/tester/active.md"
+        self.assertEqual(self.hook("start").returncode,0)
+        self.assertTrue(index.is_file())
+        holder = ("from pathlib import Path;import sys,os;sys.path.insert(0,sys.argv[1]);"
+                  "import session_memory as m; lock=m.index_lock(Path(sys.argv[2]).resolve());lock.__enter__();os._exit(0)")
+        subprocess.run([sys.executable,"-c",holder,str(CORE/"scripts"),str(cache)], check=True)
+        self.assertNotIn("索引未更新", self.hook("start").stderr)
+        index.write_text("<!-- XGameHarness:memory:begin -->保留",encoding="utf-8")
+        result = self.hook("checkpoint")
+        self.assertIn("索引未更新",result.stderr)
+        self.assertTrue(list((self.project / ".codex/state/sessions/tester").glob("*/events.jsonl")))
+        self.assertTrue(index.read_text(encoding="utf-8").endswith("保留"))
 
     def test_staged_json_not_worktree_and_delete(self):
         path = self.project / "data.json"
@@ -260,6 +361,32 @@ class CodexIntegration(unittest.TestCase):
         path.write_text('{"ok":true}', encoding="utf-8")
         result = self.hook("git", {"tool_input": {"command": "git commit -m test"}})
         self.assertEqual(result.returncode, 2, result.stderr)
+
+    def test_broken_worktree_roster_cannot_override_index_validation(self):
+        roster = self.write_roster()
+        path = self.project / "data.json"
+        path.write_text("{}", encoding="utf-8")
+        self.git("add", "data.json")
+
+        def native_index():
+            return subprocess.run([sys.executable, str(HOOK), "index"], cwd=self.project,
+                                  capture_output=True, encoding="utf-8")
+
+        command = {"tool_input": {"command": "git commit -m test"}}
+        for bad in ('{"identities": []}', '{broken'):
+            roster.write_text(bad, encoding="utf-8")
+            result = native_index()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("未能读取 .claude/team.json", result.stderr)
+            result = self.hook("git", command)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("未能读取 .claude/team.json", result.stdout)
+        path.write_text("{bad", encoding="utf-8")
+        self.git("add", "data.json", ".claude/team.json")
+        for result in (native_index(), self.hook("git", command)):
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("data.json:", result.stderr)
+            self.assertIn(".claude/team.json:", result.stderr)
 
     def test_malformed_payload_visible_failure(self):
         result = subprocess.run([sys.executable, str(HOOK), "start"], input="{invalid",

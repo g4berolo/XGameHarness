@@ -10,7 +10,9 @@ description: "维护 XGS 工作室知识库。用于导入项目文件、同步�
 ## 独立库与库内分类
 
 - 导入时先确定目标库。已指定的项目文件用 `import(space,filePath)`，直接提供的文本用 `import(space,name,text)`。按回执里的 `documentId` 核对资料和索引状态。超时后先核对列表，避免重复导入。
-- 来源仓库更新后，用 `sync(space)` 启动同步，从 `documents(space,page)` 查看任务是否完成。检索用 `search`；用户要求知识库回答时可用 `ask` 并附命中来源。核对原文配图时把 `documentId` 和原文中的 `src` 传给 `image`。按当前会话实际声明选择动作。
+- 手工同步来源仓库前确认 `canSync`。先用 `syncPreview(space)` 查看 `create`、`update`、`remove`、`skipped`，核对目标和范围。只要求预览时停在这里。遇到超出授权的移除先确认，手工资料或权属不清的同名文档保留并报告冲突。
+- 确认范围后，将预览返回的 `token` 原样作为 `expectedPlan` 传给 `sync`。计划过期先重取并核对差异，旧宿主不支持预览时说明限制，不跳过校验。用 `documents(space,page)` 跟踪任务，`started` 仅表示启动。遇到 `partial` 逐项列出已同步、跳过和冲突项，未确认的结果单独标明。
+- 检索用 `search`；用户要求知识库回答时可用 `ask` 并附命中来源。核对原文配图时把 `documentId` 和原文中的 `src` 传给 `image`。按当前会话实际声明选择动作。
 
 - 新建独立库使用 `spaceCreate(name,scope)`，`project` 代表当前项目，`workspace` 为整个工作室可见。先按名称和范围查现有库。可见范围未确定时先问；收到回执后用 `status` 回读库编号和范围。
 - 库内整理以 `space` 编号为准。`documents(space,page)` 返回分类、文档编号、来源、原文指纹和当前分类，按 `hasMore` 翻页。可用 `categoryId` 缩小范围。`categoryCreate(space,name)` 返回分类编号，再读资料列表核对。

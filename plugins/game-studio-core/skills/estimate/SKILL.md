@@ -29,7 +29,7 @@ When this skill is invoked:
    - Identify integration points with other systems
    - Check for existing test coverage in the affected areas
 
-5. **Read past sprint data** from `plan/sprints/` if available:
+5. **估算依据** 按[统一读取步骤](../../docs/task-execution.md#统一读取步骤)查 `xgs_project_board` 的历史交付和当前在制任务。旧 `plan/sprints/` 可作为标明来源的历史样本。同一任务避免重复计数，缺少实际工时时不要把日历跨度当工时。
    - Look for similar completed tasks and their actual effort
    - Calculate historical velocity (planned vs actual)
    - Identify any estimation bias patterns (consistently over or under)

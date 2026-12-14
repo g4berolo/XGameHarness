@@ -76,7 +76,7 @@ the *floor*, not the whole gate — the project's Critical rows are the rest.
 | Gate | Universal artifacts | Universal quality checks |
 |---|---|---|
 | Concept → Pre-Production | `design/gdd/game-concept.md` with real content; pillars recorded (in the concept doc or `design/gdd/game-pillars.md`) | Core loop described; target audience identified; concept reviewed (`/design-review` verdict not MAJOR REVISION NEEDED) |
-| Pre-Production → First Playable | Engine pinned (the `- **Engine**:` line in the root `CLAUDE.md` is filled, not the `<engine + version>` placeholder); ≥1 ADR under `docs/architecture/`; ≥1 approved GDD in `design/gdd/`; ≥1 sprint plan in `plan/sprints/` | Thinnest end-to-end playable path runs; MVP GDDs cross-checked against each other |
+| Pre-Production → First Playable | Engine pinned (the `- **Engine**:` line in the root `CLAUDE.md` is filled, not the `<engine + version>` placeholder); ≥1 ADR under `docs/architecture/`; ≥1 approved GDD in `design/gdd/`; ≥1 verified Sprint plan with real tasks on the project board or in a file-managed plan | Thinnest end-to-end playable path runs; MVP GDDs cross-checked against each other |
 | First Playable → Vertical Slice | ≥1 playtest report in `plan/playtests/` | Core loop playable start to finish; no defect blocking that loop; playtest feedback triaged |
 | Vertical Slice → Alpha | Slice-scope systems exist in code, not only in `design/gdd/` (cross-reference the two) | The slice stands alone as a demo; playtest shows the pillars actually land |
 | Alpha → Beta | Test suite present and runnable; performance baseline recorded in `.claude/docs/technical-preferences.md` | Tests pass; no missing MVP feature blocking a full playthrough |
@@ -113,14 +113,14 @@ For each item in the target gate:
 
 ### Quality Checks
 - For test checks: run whatever `technical-preferences.md` names as the test command
-- For design review checks: `Read` the GDD and check for 8 required sections
+- 按 GDD 的 Rigor 档位和 design-review 校验，Lite 与 Full 分别检查各自要求。
 - For performance checks: `Read` `.claude/docs/technical-preferences.md` and
   compare against profiling data
 - For localization checks: `Grep` for hardcoded user-facing strings in the source root
 
 ### Cross-Reference Checks
 - Compare `design/gdd/` documents against the actual implementation
-- Verify sprint plans in `plan/sprints/` reference real work items
+- 按[统一读取步骤](../../docs/task-execution.md#统一读取步骤)核实 `xgs_project_board` 的真实任务和交付证据。文件型计划从 `plan/sprints/` 核实。无法核对的必需证据标为待核实，避免将缺少本地旧文件误判为无计划，缺证时不得自动放行。
 - Check `plan/stage.md` History section for stage-advance audit trail
 
 ---

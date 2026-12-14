@@ -10,6 +10,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def validate():
     count = 0
+    if (ROOT / ".git").exists():
+        import subprocess
+        files = subprocess.check_output(["git", "ls-files", "-z", "--", "*.json"], cwd=ROOT)
+        for name in files.decode("utf-8").split("\0"):
+            if name and (ROOT / name).is_file():
+                try:
+                    json.loads((ROOT / name).read_text(encoding="utf-8-sig"))
+                except ValueError as exc:
+                    raise ValueError(f"{name}: {exc}") from exc
     market = json.loads((ROOT / ".agents/plugins/marketplace.json").read_text(encoding="utf-8"))
     assert market["name"] == "XGameHarness"
     names = {entry["name"] for entry in market["plugins"]}

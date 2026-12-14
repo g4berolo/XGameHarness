@@ -12,28 +12,12 @@
 
 ## 工作原理
 
-### 两路注入
+Claude 和 Codex 共用 hooks/dispatch.py。SessionStart 只列路径索引与无路径限制的共用规则。按需看流程手册，不在启动时扫描整个源码树。
 
-| 时机 | Hook | 行为 |
-|---|---|---|
-| **Session 启动** | `${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh` 末尾段（hook 随插件分发，项目侧无 .claude/hooks/） | 全量加载 `.claude/rules/*.md` 完整内容到 SessionStart context，**首次编辑也有规则可遵守** |
-| **每次 Edit / Write / MultiEdit 后** | `${CLAUDE_PLUGIN_ROOT}/hooks/inject-rules.py`（PostToolUse） | 解析 frontmatter `paths:` glob，命中目标文件则注入对应 rule 到 `additionalContext` |
-
-PostToolUse 是 Claude Code 官方仅支持 `additionalContext` 注入的 hook 事件（PreToolUse 不支持），所以注入是**事后的**。SessionStart 路径补充"首次编辑前空窗"。
-
-### Session marker 防重复
-
-每个 session × 每条 rule 只 PostToolUse 注入一次。marker 文件：
-
-```
-.claude/state/rules-injected/{session_id}/{rule_name}
-```
-
-二次 Edit 同一 path → marker 已存在 → skip 注入。这控制 token 浪费，但仍保证规则在首次 Edit 时已生效。
-
-`.claude/state/` 已加入 `.gitignore`。
-
----
+- 编辑前按项目相对路径核对索引。Read、Edit、Write、MultiEdit 和 apply_patch 的 PreToolUse 返回命中正文，PostToolUse 为补充。多文件补丁和移动同时检查新旧路径。
+- 触发时机和上下文交付由宿主决定。没有 Hook、使用终端写文件或首次工具结果尚未返回时，主动读取适用规则。文件存在不等于宿主已信任和运行插件。
+- 缓存只记录规则摘要，按宿主和会话隔离。内容变化、重新开始或压缩后会重新匹配。缓存目录为 .claude/state/rules-injected，七天后清理过期摘要。无会话编号时不跨调用缓存。
+- 正文允许项目定制，按下列约定管理来源。
 
 ## Rule 文件 schema
 
@@ -86,56 +70,10 @@ paths:
 
 ---
 
-## 当前 active rules + 历史
+## 验证
 
-完整索引是**项目侧可选文件** `.claude/docs/rules-reference.md`（项目自建则以其为准）；分发源清单见本插件 `rules/` 目录。
+在隔离项目中分别运行 Claude 与 Codex 的 Hook。检查首次读取读本能命中设计规则，注释不截断路径列表。再次编辑同一文件只返回规则名。修改规则、压缩后再次读取，应获得新正文。发布前还需在实际宿主确认事件已触发。
 
----
+## 提交范围核验
 
-## 调试
-
-### 端到端测试
-
-新开 session → 观察启动输出应含 `=== Path-Scoped Rules ===` 段。`Edit design/gdd/permadeath.md` 后观察 tool result 应含 `additionalContext` 段。`Edit client/Source/Foo.cpp` 应无注入。
-
-### 日志
-
-`.claude/state/inject-rules.log` 记录每次 hook 决策（命中 / skip / 异常）。
-
-### Debug 模式
-
-`claude --debug` 显示 hook stdout JSON。
-
-### Marker 清理
-
-如要强制重新注入（用于测试）：删除 `.claude/state/rules-injected/{session_id}/` 即可。
-
----
-
-## 局限与权衡
-
-| 局限 | 接受理由 / 缓解 |
-|---|---|
-| **PostToolUse 是事后注入** | SessionStart 全量加载兜底，保证首次编辑前规则已在上下文；incremental 写 GDD 的工作流下，首次注入后后续 section 已合规 |
-| **Python 依赖** | 只这 1 个 hook 用 Python，其他 hook 保持 bash；Python 缺失时该 hook 静默跳过，SessionStart 全量加载仍生效 |
-| **frontmatter 协议是自定义 convention** | 非 Claude Code 官方 API，未来若有更优官方机制可弃用本 hook |
-| **SessionStart 全量加载占 token** | 规则总量小时可接受；超约 1500 token 应考虑按 git status / session-state 启发式选择性加载 |
-| **重复加载（SessionStart + 首次 PostToolUse）** | 已消除 — SessionStart 输出规则的同时预写 `rules-injected/{session_id}/` 标记，PostToolUse 据此跳过；只有 session 中途新增的 rule 才会二次注入 |
-| **Hook 失败不阻断 Edit** | 异常 silent exit 0；timeout 8s 兜底；查 `.claude/state/inject-rules.log` 排查 |
-
----
-
-## 历史背景
-
-本 harness 的祖源是上游模板 [`Claude-Code-Game-Studios`](https://github.com/Donchitos/Claude-Code-Game-Studios)。上游 `.claude/rules/` 含 11 个文件 + frontmatter `paths:`，但**模板的 `rules-reference.md` 错误声称 "automatically enforced when editing files in matching paths"**，实际 Claude Code 官方不支持该机制。本机制是 XGameHarness 补全的真正实现（PostToolUse hook + SessionStart 兜底），不回流上游。
-
-详见 `docs/architecture/`（未来若需 ADR 化）和本文档自身的修订历史。
-
----
-
-## 修订历史
-
-| Date | Change | Reason |
-|------|--------|--------|
-| 2026-05-22 | 初稿 | P29 激活 rules 机制 + 裁剪 narrative/data-files |
-| 2026-05-22 | 拆出索引到 rules-reference.md | P30 从上游补 5 个 rules，单一文档承载机制+索引开始臃肿 |
+两端共用 Git 检查器。普通提交读暂存区，-a 和指定路径提交使用对应的工作区内容。动态命令、交互式暂存和复合命令无法可靠预判时给出提示。需要在真实提交时核验的仓库可在已有 pre-commit 链中调用 `python <插件目录>/hooks/dispatch.py index`，沿用 Git 提供的 GIT_INDEX_FILE。安装与升级不改项目 Git 配置；CI 校验检出的 JSON。

@@ -21,7 +21,7 @@ When this skill is invoked:
 
 1. **Read the original plan** — Find the relevant document:
    - If a feature name: read the design doc from `design/gdd/`
-   - If a sprint number: read the sprint plan from `plan/sprints/`
+   - Sprint 范围按[统一读取步骤](../../docs/task-execution.md#统一读取步骤)核对 `xgs_project_board`。区分初始承诺、现有任务与后来变更。文件型计划或迁入前基线才查 `plan/sprints/`，缺少原始范围时标明无法计算增幅。
    - If a milestone: read the milestone definition from `plan/milestones/`
 
 2. **Read the current state** — Check what has actually been implemented or is in progress:

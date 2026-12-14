@@ -32,7 +32,7 @@
         ]
       },
       {
-        "matcher": "apply_patch|Edit|Write|MultiEdit",
+        "matcher": "apply_patch|Edit|Write|MultiEdit|Read",
         "hooks": [
           {
             "type": "command",

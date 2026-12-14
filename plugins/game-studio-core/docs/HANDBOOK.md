@@ -10,22 +10,13 @@
 > 帮你组织完整流程时，任何时间任何情况直接调它（无参数 = "我现在该干嘛"模式）。
 > 本手册是它背后的检索源；已明确知道要查什么时用 `/handbook <关键词>` 更快。
 >
-> agent 侧配套规则 **R5 Skill-first 路由**（agent-process-rules.md）：接到任务先
-> 扫本手册 § 1 匹配 skill，命中即调用 —— 强制流程，不是建议。
+> [R5 技能路由](agent-process-rules.md#r5-skill-first-路由) 按目标选择适用技能。明确的日常修改可直接执行并验证。
 
 ---
 
 ## 1. 我想做什么 → 用什么
 
-> **关于下表里的 subagent 用什么模型**：13 个 agent 全部是 `model: inherit`
-> —— **跟随你主 session 当前的模型**（`/model` 选的那个），harness 不替你锁定。
->
-> **建议在 Opus 或 Fable 下调用 subagent。** 这些 agent 做的是设计决策、公式推导、
-> 架构判断，输出会被写进 GDD / ADR 并被后续所有工作依赖，错了的代价远高于省下的
-> 那点开销。主 session 挂在 Haiku 上图快时，别顺手 spawn subagent。
->
-> 单次想换模型：调用方在 Agent 调用里传 `model` 参数即可覆盖，优先级高于 agent
-> 文件里的 `inherit`，不用改文件。
+> 在宿主允许的范围内，将独立复核交给可用专家，主代理核验结果。模型与工具以当前宿主和用户设置为准，调用方式见 [运行时约定](codex-runtime.md)。
 
 ### 立项 / 规划
 
@@ -46,8 +37,10 @@
 |---|---|---|
 | **想改某个系统但还没想清楚怎么改** | `/explore-design` | **不产出任何文件**的探索：读现有 GDD + 上下游 + 代码 → 摆 2-4 条路线和取舍 → 收束成一个决定再转 `/design-system`。结论只活在对话里，聊完必须收 |
 | **写一个系统的策划案** | `/design-system` | **2f 先用大白话跟你确认「这系统打算做成什么样」再动笔**（索引里那一行系统描述不等于被批准的设计前提 —— 不确认就可能写完几百行才发现前提就不对）。然后定档，档位记在文档头的 `Rigor` 字段（**不是** systems-index 里那个表优先级的 `Tier`）：**Lite**（默认，意图/改动/非目标/验收）或 **Full**（8 段，仅高风险）。升级判据 = 动 2 个以上系统接口 / 改核心循环 / 涉经济 / 影响存档 / 涉联机 / 全新系统（已登记进索引≠已设计）。两档都必须带 `设计前提` / `已定决策摘要` / `本篇用到的新词` 三节 —— 前两节让约束**留在文件里**而不是随简报消失，第三节防止 agent 造完词再用这套词问你拿主意。增量落盘 `design/gdd/` |
+| 起草 GDD、系统方案或 Sprint | `/proposal-draft` | 按开发者选择准备评审草案或直接正式交付 |
+| 将内嵌读本迁到配套文件 | `/move-digest` | 保留原文和对应关系 |
 | 给项目成员发便条、跟进回复和归档 | `/team-memo` | XGS 接收发送回执，完成后归档入项目仓库 |
-| 整理讨论、提交候选与汇总多人意见 | `/proposal-review` | 按 GDD 读本规则整理，用 XGS 原生工具直接提交评审；评论按版本追溯，正式采纳由负责人操作 |
+| 整理讨论、提交候选与汇总多人意见 | `/proposal-review` | 按 GDD 读本规则整理，用 XGS 原生工具直接提交评审；评论按版本追溯，由有权限的负责人、关联审批人或评审管理员采纳 |
 | 评审策划案 | `/design-review` | 按档位查完整性（Lite 查 4 项、Full 查 8 段，**不拿 8 段量 Lite**）+ 一致性 + 可实现性 + 实现细节是否混入，交给程序前必跑 |
 | 顶层玩法框架拿不准 | spawn `game-studio-core:game-designer` | 核心循环 / 系统拆解层面的设计问题 |
 | 数值公式 / 算例 / 曲线细化 | spawn `game-studio-core:systems-designer` | 公式推导、对位算例、交互矩阵 |
@@ -62,6 +55,7 @@
 | 我想… | 用这个 | 说明 |
 |---|---|---|
 | 技术选型 / 架构决策 / 写 ADR | spawn `game-studio-core:technical-director` | ADR 级决策；产出落 `docs/architecture/` |
+| UE 开发和专家安装 | `unreal-pack` 的 `unreal-workflow` | 按项目版本、源码层次和实际可用专家分工 |
 | UE 最佳实践把关 / BP vs C++ | spawn `unreal-pack:unreal-specialist` | UE 全域权威，会转介下面的子专家 |
 | Blueprint 架构 / 防 BP 面条 | spawn `unreal-pack:ue-blueprint-specialist` | BP↔C++ 边界、BP 优化 |
 | GAS 技能系统 | spawn `unreal-pack:ue-gas-specialist` | GA / GE / AttributeSet / Tag |
@@ -156,25 +150,29 @@
 | **新项目接入这套 harness** | `/project-init` | 问询生成 `.claude/team.json`（harness 只带模板，不带可用文件）+ 复制其余模板 + 建 `plan/stage.md` + 同步 rules + 收尾清单（见 § 3） |
 | **已接入的项目追上 harness 新版本** | `/harness-upgrade` | 三档一起查：① 插件本体是否过期（**不保证自动更新**，给出更新命令）② 按 `docs/project-contract.md` 查缺项目侧必需文件（如后来新增的 `plan/stage.md`）③ 转调 `/sync-rules` 同步规则。完成后写回 `syncedHarnessCommit` 水位 |
 | 把 pack 的 rules 同步进项目 | `/sync-rules` | managed-by 标记文件跟随插件更新；定制过的不覆盖（见 § 4）。**只动 `.claude/rules/`**，其他项目文件归 `/harness-upgrade` 管 |
-| **看项目现在什么状态 / 今天干啥** | `/start` | 项目状态 dashboard：阶段 / 未提交改动 / 待办 memo surface（XGS 收件箱也可查收）+ 按任务分流 |
+| 整理 XGS 知识库、分类、查重或同步 | `/knowledge-curate` | 确认目标库权限，先核对同步差异 |
+| 保存、恢复任务摘要和验证记录 | `/session-checkpoint` | 从个人索引定位任务，核实后继续 |
+| **看项目现在什么状态 / 今天干啥** | `/start` | 阶段、当前看板、收件箱与任务分流 |
 | 查这本手册 | `/handbook <关键词>` | agent 检索本文件作答 |
-| 改 harness 本身 | 直接改 `D:\work\GameStudio\XGameHarness` | commit + push 后所有项目下个 session 生效；先 `claude plugin validate .` |
+| 改 harness 本身 | 在实际的 XGameHarness 源仓库修改 | 核对版本并运行测试和 `python scripts/validate.py`。按授权发布，安装后检查项目同步状态 |
 | 加新插件到 marketplace | 见 § 5 | |
 
 ---
 
-## 2. 自动在跑的东西（hooks，无需手动触发）
+## 2. 启用并信任插件后可以触发的 Hook
+
+实际触发取决于宿主和所用工具。Claude 和 Codex 共用 `hooks/dispatch.py`，无 Hook 时仍要遵守适用的项目规则。
 
 | Hook | 时机 | 干什么 |
 |---|---|---|
-| session-start | session 开始 | 项目横幅 + 身份识别（team.json × git user）+ active.md 恢复提示 + **全量注入项目 rules** + 注入 Agent Process Rules（整篇，现为 R1-R5）+ R5 摘要块。memo 不在此 hook，需跑 `/start` 才 surface |
+| session-start | session 开始 | 项目横幅 + 身份识别（team.json × git user）+ active.md 恢复提示 + 项目规则索引和必要约束。首次编辑前按路径核对规则，收件箱由 `/start` 按需查询 |
 | detect-gaps | session 开始 | 文档缺口快扫，提示跑 /project-stage-detect |
-| inject-language-reminder | 每条 prompt | R2 中文输出词类规则注入 |
+| inject-language-reminder | 每条 prompt | 默认中文，保留标识符和日志原文。提交和合并请求按项目约定 |
 | suggest-subagent | 每条 prompt | 关键词命中时提示可用 subagent（读项目 `.claude/harness-config.json` 的 excludedAgents 屏蔽不适用者；主代理按 R4 判断并委派） |
-| inject-rules | 每次 Edit/Write | 按 `.claude/rules/*.md` 的 `paths:` glob 命中即注入对应规则（session 内防重复） |
-| validate-git | 每条 Bash 命令前 | commit 前校验暂存 JSON（非法则**阻断**）；跨身份 session-state、无 owner 的 TODO 仅**告警**；push 到 main/master/develop 提醒 |
+| inject-rules | Read、Edit、Write、MultiEdit 和 apply_patch 前，编辑后补充 | 按项目路径提供匹配规则。按宿主、会话和内容指纹去重，规则变更或上下文压缩后重新核对，终端改文件前须主动查规则。见[规则机制](rules-mechanism.md) |
+| validate-git | Bash、exec_command 和 shell_command 前 | 核对识别到的提交范围，非法 JSON 会阻止提交。跨身份记录、未标经办人的 TODO、插件版本问题给出提醒。推送前核对目标和验证结果 |
 | pre-compact | context 压缩前 | 刷新个人工作索引并给出任务目录。Claude 另记压缩日志，Codex 另存机械检查点。见[项目工作记忆](session-memory.md)。 |
-| session-stop | session 结束 | 追加月度轮转 session-log（一行状态指针） |
+| checkpoint 和 session-stop | Stop 和 SessionEnd | 刷新个人工作索引。Codex 另存机械检查点，Claude 在结束时写会话日志。身份不明时跳过个人记录 |
 
 ## 3. 新项目接入（手动版清单）
 
@@ -224,7 +222,7 @@ harness 的内容按「怎么到达项目」分三档，**三档各有各的更�
 ### rules 双层（B 档细节）
 
 - **分发源**：`game-studio-core/rules/`（design-docs / prototype-code）+
-  `unreal-pack/rules/`（gameplay-code / ai-code / ui-code / test-standards）
+  `unreal-pack/rules/`（gameplay-code / ai-code / ui-code / test-standards / ue-cpp-readability）
 - **项目实例**：`.claude/rules/*.md` —— 注入 hook 只读这里
 - 带 `managed-by: XGameHarness/<pack>` frontmatter = 跟随插件更新（/sync-rules 覆盖）
 - 项目要定制（最常见：改 `paths:` 适配项目目录）→ 改完**删掉 managed-by 行**即固定
@@ -235,10 +233,7 @@ harness 的内容按「怎么到达项目」分三档，**三档各有各的更�
 
 ## 5. 在 marketplace 里加新插件
 
-1. 建 `plugins/<name>/.claude-plugin/plugin.json`（`{"name": "...", "version": "...", "description": "..."}`，
-   name 用 kebab-case。**`version` 要写，而且每次改了都要 bump** —— 不写的话那个插件
-   回到「commit 即版本」的老模型，跟另外两个不一致；写了不 bump 则各项目静默停在旧版。
-   提交时 `validate-git` hook 会替你查这一条）
+1. 同时建立 `plugins/<name>/.claude-plugin/plugin.json` 和 `plugins/<name>/.codex-plugin/plugin.json`。插件名使用小写连字符形式。两端版本保持一致，每次更改分发内容都要升版。
 2. 按需加 `skills/<skill>/SKILL.md`、`agents/*.md`、`hooks/hooks.json`（脚本引用自身用
    `${CLAUDE_PLUGIN_ROOT}`，读项目文件用 `CLAUDE_PROJECT_DIR`（勿用 `__file__` 推项目根——脚本跑在插件缓存里；裸相对路径仅在确认 CWD=项目根时可用））
 2b. **Python hook 必须走 wrapper**：hooks.json 里写
@@ -246,7 +241,7 @@ harness 的内容按「怎么到达项目」分三档，**三档各有各的更�
    **不要**直接写 `python xxx.py` —— 大多数 Linux/macOS 只有 `python3`，裸 `python`
    会让 hook 静默失效（不报错、什么都不发生）。wrapper 依次探测 `python3/python/py`
    并实跑一次 `-c ""` 验证（Windows 商店别名能被 `command -v` 找到但跑不起来）
-2c. **写 agent 时记住它只能作为 subagent 运行**：一个任务简报进、一条最终消息出，
+2c. **编写 Claude Code 专家角色时按子代理能力设计**：一个任务简报进、一条最终消息出，
    中途没有人在看。由此有两条硬约束：
    - **`tools:` 绝对不要写 `AskUserQuestion`** —— 平台会从 subagent 剥离它，声明
      无效，反而会让正文理直气壮地依赖一个拿不到的工具。上游
@@ -255,11 +250,9 @@ harness 的内容按「怎么到达项目」分三档，**三档各有各的更�
      需要用户裁定时，把决策写进最终报告让主 agent 转呈。
    - **不要写 `Task`** —— subagent 不能再 spawn subagent。上游给 15 个专家配了
      `Task`，抽取时全部去掉是对的。要转介就在报告里写"建议主 agent 调用 X"。
-   - 同理，agent 正文里凡是"向用户提问""等待批准后再写"的措辞都要改成
-     "取一个可辩护的默认值 + 在报告里列为可推翻的决策"，否则严格执行就是死锁：
-     它问不了、而任何 agent 消息都不构成用户同意。
-3. `marketplace.json` 的 `plugins` 数组加 `{"name", "source": "./plugins/<name>", "description"}`
-4. `claude plugin validate .` → commit → push
+   - 可逆的常规决策用合理默认值并说明。授权、发布与人工签收等需要用户决定的事项交回主代理，不能把默认值或代理答复当作授权。
+3. 在对应市场索引中添加插件名称、来源和说明，版本只维护在两份插件清单中。
+4. 运行 `python -m unittest discover -s tests -v` 和 `python scripts/validate.py`。按授权提交、推送和发布。
 5. 各项目启用：settings.json `enabledPlugins` 加 `"<name>@XGameHarness": true`（团队统一）
    或本机 `/plugin install <name>@XGameHarness`
 6. 改名 / 删插件：marketplace.json 加 `renames` 映射，否则老用户 plugin-not-found
@@ -271,13 +264,13 @@ harness 的内容按「怎么到达项目」分三档，**三档各有各的更�
 | XGS 提示没有启用插件，配置却存在或重启无效 | 先核对用户指定目录、XGS 日志 `[open]` 实际目录及 `~/.xgh/projects.json` 项目关联，再检查该目录的 `.claude/settings.json`。不能把当前 Codex 工作区当成 XGS 目录，也不能只凭会话加载了技能判定 XGS 正常。详见 [排查记录](xgs-project-path-troubleshooting.md)。 |
 | 插件没更新到最新 | `/plugin marketplace update XGameHarness`；私有仓库后台拉取失败见 § 3 第 6 条 |
 | skill/agent 找不到 | 重启 session；确认 settings.json `enabledPlugins` 键为 `xxx@XGameHarness` |
-| rules 没注入 | rules 在项目 `.claude/rules/` 吗（不是插件里）？`paths:` glob 与被编辑文件匹配吗？看 `.claude/state/inject-rules.log` |
+| rules 没注入 | 检查插件是否受信任、`.claude/rules/` 的 `paths` 与项目相对路径是否匹配。相同会话里相同规则可能已加载，核对 `.claude/state/rules-injected/`。未看到正文时主动读取 |
 | hook 报错 / 无输出 | 项目缺契约目录属正常静默降级；真报错看对应 hook 脚本 + `.claude/state/` 日志 |
-| Python hook（rules 注入 / R2 语言 / subagent 提示）完全不工作 | 本机有可用解释器吗：`python3 -c ""` / `python -c ""` 都试。三个 python hook 都经 `run-python.sh` 探测 `python3→python→py`，全找不到就静默放行（设计如此，不阻断） |
-| `git commit` 被 hook 阻断 | 只有一种情况会阻断：暂存的 `.json` 解析失败。报错行会指出是哪个文件、哪一行。UTF-8 BOM 不再误伤；若提示「JSON validation did not run」说明解释器起不来，此时**未做校验**而不是校验通过 |
+| Python hook 无输出 | 核对宿主调用的解释器。Windows 的 Codex `commandWindows` 需要可执行的 `python`，Bash 入口经 `run-python.sh` 依次尝试 `python3`、`python` 和 `py`。静默退出不表示已完成校验 |
+| `git commit` 被 hook 阻断 | 按报错核对提交中的 JSON。普通提交检查暂存区，`-a` 或指定路径提交看相应工作区内容。复杂命令无法预判时按实际索引复核，见[规则机制](rules-mechanism.md) |
 | 阶段类 skill 说不出项目在哪个阶段 | 项目有 `plan/stage.md` 吗？没有就跑 `/project-init` 或让 `/gate-check` 从模板生成。它是 gate-check / project-stage-detect / start / how-to-do 的唯一真相源 |
 | harness 改坏了所有项目 | `git revert` XGameHarness 对应 commit + push + 各机 `/plugin marketplace update XGameHarness` |
-| `.codex/hooks/` 行为不一致 | 指的是项目里**同时用 Codex CLI 当第二个 agent 运行时**的场景：那份 hook 副本是独立的，不跟随 XGameHarness 更新 —— 改了 harness hooks 要手动搬过去。与已移除的 `/codex-bridge` skill 无关 |
+| `.codex/hooks/` 行为不一致 | 核对宿主加载的插件版本与已信任的 Hook。检查是否仍有项目定制或旧副本重复触发，保留项目定制并对照[运行时约定](codex-runtime.md)核验 |
 
 
 ## 美术资产总览（1.2.2）
