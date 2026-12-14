@@ -14,6 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "plugins/game-studio-core"
 CLI = CORE / "scripts/harness.py"
 HOOK = CORE / "hooks/dispatch.py"
+SHELL_SPEC = importlib.util.spec_from_file_location("hook_shell", CORE / "scripts/hook_shell.py")
+hook_shell = importlib.util.module_from_spec(SHELL_SPEC)
+SHELL_SPEC.loader.exec_module(hook_shell)
 
 
 class CodexIntegration(unittest.TestCase):
@@ -260,11 +263,35 @@ class CodexIntegration(unittest.TestCase):
         self.assertIn("legacy.md", self.hook("start").stdout)
         self.assertEqual(task.read_text(encoding="utf-8"), "# new")
 
+    def test_windows_bash_resolution(self):
+        windows = self.project / "Windows"
+        system = windows / "System32"
+        git = self.project / "Program Files/Git"
+        aliases = self.project / "WindowsApps"
+        for path in (system / "bash.exe", aliases / "bash.exe", git / "cmd/git.exe",
+                     git / "bin/bash.exe", git / "usr/bin/bash.exe"):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        lookup = hook_shell.windows_bash
+        dirs = [".", str(system), str(aliases)]
+        self.assertIsNone(lookup(dirs, windows))
+        self.assertEqual(lookup(dirs + [str(git / "cmd")], windows), str(git / "bin/bash.exe"))
+        self.assertEqual(lookup(dirs + [str(git / "bin")], windows), str(git / "bin/bash.exe"))
+        explicit = str(git / "usr/bin/bash.exe")
+        self.assertEqual(lookup(dirs + [str(git / "cmd")], windows, explicit), explicit)
+        with self.assertRaises(FileNotFoundError):
+            lookup(dirs, windows, str(system / "bash.exe"))
+
     def test_claude_and_codex_discover_same_task(self):
-        bash = shutil.which("bash")
+        bash = hook_shell.find_bash()
         if not bash:
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                self.fail("Git Bash is required for the CI handoff test")
             self.skipTest("Git Bash unavailable")
         self.init()
+        if os.name == "nt":
+            # A bare subprocess call would try this invalid executable before PATH.
+            (self.project / "bash.exe").touch()
         env = dict(os.environ, PYTHONIOENCODING="utf-8", CLAUDE_PROJECT_DIR=str(self.project))
         for name in ("PLUGIN_ROOT", "CODEX_THREAD_ID"):
             env.pop(name, None)
@@ -275,7 +302,7 @@ class CodexIntegration(unittest.TestCase):
                                     timeout=30)
             if result.returncode:
                 # Include both streams. Some Windows shell launchers report failures on stdout.
-                self.fail(f"Claude {action} exited {result.returncode}, PATH bash={bash!r}\n"
+                self.fail(f"Claude {action} exited {result.returncode}, bash={bash!r}\n"
                           f"stderr: {result.stderr[-1500:]!r}\nstdout: {result.stdout[-800:]!r}")
             return result
         task = self.project / "team/session-state/tester/sessions/20261201-handoff.md"
@@ -505,7 +532,7 @@ class CodexIntegration(unittest.TestCase):
         self.cli("sync", "--unreal-root", str(ROOT / "plugins/unreal-pack"))
 
     def test_claude_identity_resolver_exact_match(self):
-        bash = shutil.which("bash")
+        bash = hook_shell.find_bash()
         if not bash:
             self.skipTest("bash not available")
         lib = (CORE / "hooks/resolve-identity.sh").as_posix()

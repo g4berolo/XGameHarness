@@ -430,7 +430,15 @@ def main() -> int:
         if action == "checkpoint" or (not who and action in ("compact", "end")):
             return 0
     path = PLUGIN / "hooks" / LEGACY[action]
-    command = [sys.executable, str(path)] if path.suffix == ".py" else ["bash", str(path)]
+    if path.suffix == ".py":
+        command = [sys.executable, str(path)]
+    else:
+        from hook_shell import find_bash
+        bash = find_bash()
+        if not bash:
+            raise FileNotFoundError("找不到 Git Bash，请在 PATH 中加入 Git 的 bin 目录。"
+                                    if os.name == "nt" else "Bash not found in PATH")
+        command = [bash, path.as_posix()]
     return subprocess.run(command, input=raw, encoding="utf-8", cwd=data.get("cwd") or os.getcwd()).returncode
 
 
