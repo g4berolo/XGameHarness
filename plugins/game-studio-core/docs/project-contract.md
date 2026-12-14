@@ -26,7 +26,7 @@ Codex 运行时自己不读 `.claude/settings.json`，也不需要把 Bash hook 
 XGS 的两个引擎也读取这份插件声明。报未启用插件时，先核对实际项目路径与本机项目关联，
 见 [XGS 目录排查记录](xgs-project-path-troubleshooting.md)，不要从当前 Codex 工作区推断 XGS 目录。
 团队目录与 GDD/ADR 路径保持下表不变。任务摘要使用
-`team/session-state/{identity}/sessions/{session-key}.md`；active.md 用于人工交接。
+`team/session-state/{identity}/sessions/{session-key}.md`；按[项目工作记忆](session-memory.md)生成个人 active.md 索引，手写交接保留在自动区外。
 
 
 本文件是**唯一真相源**，回答一个问题：一个接入了 XGameHarness 的项目，在当前

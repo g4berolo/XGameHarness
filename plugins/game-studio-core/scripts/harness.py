@@ -238,6 +238,8 @@ def sync(args) -> int:
             writer.write("plan/stage.md", read(CORE / "docs/templates/stage.md").replace("[日期]", datetime.now().date().isoformat()))
         if not (root / "CLAUDE.md").exists():
             writer.write("CLAUDE.md", read(CORE / "project-template/CLAUDE.md").replace("<ProjectName>", root.name))
+        writer.write("team/session-state/index.py", read(CORE / "scripts/session_memory.py"), managed=True)
+        writer.write("team/session-state/README.md", read(CORE / "docs/session-memory.md"), managed=True)
         writer.write(".codex/xgameharness.md", read(CORE / "docs/codex-runtime.md"), managed=True)
         # Keep project knowledge discoverable even before hook trust is granted.
         writer.merge_block(
@@ -246,7 +248,7 @@ def sync(args) -> int:
             "项目已有 `CLAUDE.md` 的 Technology Stack 和 `docs/engine-reference/`。\n"
             "编辑前按 `.claude/rules/*.md` 的 `paths` 选择并读取相关规则；此目录是两个运行时\n"
             "共用的项目数据，不要求安装 Claude。规则正文按需加载，不全量灌入上下文。\n"
-            "跨会话状态放在 `team/session-state/{identity}/`，身份从 `.claude/team.json` 解析。\n"
+            "跨会话工作按 `team/session-state/README.md` 查个人 active.md 和对应任务摘要，身份从 `.claude/team.json` 解析。\n"
             "恢复时核验 Git 和实际文件，旧的计划不是当前事实。提交、推送按用户授权执行。\n"
             "已授权的日常修改直接完成并验证；仅在缺少必要信息或需要新增授权时询问。\n"
             "任务匹配时主动使用已安装的技能。遇到可独立验证的子问题，或需要独立复核时，委派给适合且可用的子代理。简单任务由主代理直接完成；主代理负责整合结果并验证。\n"

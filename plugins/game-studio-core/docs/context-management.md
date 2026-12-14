@@ -13,19 +13,11 @@ Context is the most critical resource in a Claude Code session. Manage it active
 **The file is the memory, not the conversation.** Conversations are ephemeral and
 will be compacted or lost. Files on disk persist across compactions and session crashes.
 
-### Session State File
+### 统一工作记忆
 
-Each developer maintains their own `team/session-state/{identity}/active.md` as a
-living checkpoint (identity is resolved from git config via `.claude/team.json`).
-Update it after each significant milestone:
-
-- Design section approved and written to file
-- Architecture decision made
-- Implementation milestone reached
-- Test results obtained
-
-The state file should contain: current task, progress checklist, key decisions
-made, files being worked on, and open questions.
+先读[项目工作记忆](session-memory.md)，同步至项目的 `team/session-state/README.md`。
+Claude 和 Codex 使用相同目录、身份、任务模板、状态和检索方式。每个里程碑更新对应
+`sessions/<任务键>.md` 并刷新索引。手工注记放在 active.md 自动区以外。
 
 ### Incremental File Writing
 
@@ -40,21 +32,6 @@ When creating multi-section documents (design docs, architecture docs, lore entr
 
 This keeps the context window holding only the *current* section's discussion
 (~3-5k tokens) instead of the entire document's conversation history (~30-50k tokens).
-
-### Memory Files (Per-Developer)
-
-Beyond `active.md`, each developer can create custom `.md` files in their
-`team/session-state/{identity}/` folder for persistent tracking:
-
-- **TodoList**: `todo.md` — personal task tracking across sessions
-- **Progress trackers**: `illustration-progress.md`, `model-tracker.md` — pipeline stage tracking
-- **Notes**: `review-notes.md`, `sprint-notes.md` — cross-session reference
-
-These files are git-tracked for cross-device sync. Hooks automatically:
-- `session-start.sh`: lists memory files with line counts at session start
-- `pre-compact.sh`: dumps first 30 lines of each before compaction
-
-Naming convention: lowercase-kebab-case, descriptive of content.
 
 ## Proactive Compaction
 
@@ -102,7 +79,6 @@ conversation history is secondary.
 
 If a session dies ("prompt too long") or you start a new session to continue work:
 
-1. The `session-start.sh` hook will detect and preview `active.md` automatically
-2. Read the full state file for context
-3. Read the partially-completed file(s) listed in the state
-4. Continue from the next incomplete section or task
+1. 读取 `team/session-state/README.md` 和本人 `active.md`。
+2. 检索对应任务、分支和文件。缺少索引时用 `python team/session-state/index.py refresh` 重建。
+3. 核验实际进度、目标和阻碍后继续工作。只将已确认的信息写入任务摘要。

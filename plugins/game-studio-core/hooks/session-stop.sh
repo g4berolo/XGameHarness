@@ -29,9 +29,7 @@ fi
 MODIFIED_FILES=$(git diff --name-only 2>/dev/null)
 
 # --- Record a lightweight state pointer on shutdown ---
-# Do NOT dump the full active.md: it is git-tracked, so every historical version
-# is recoverable via git. A full-cat snapshot per session was the dominant source
-# of session-log bloat. Record a one-line pointer instead.
+# The index can be local-only. Log a pointer without claiming it exists at HEAD.
 STATE_FILE=$(get_session_state_file "$IDENTITY")
 if [ -f "$STATE_FILE" ]; then
     STATE_LINES=$(wc -l < "$STATE_FILE" 2>/dev/null | tr -d ' ')
@@ -39,7 +37,7 @@ if [ -f "$STATE_FILE" ]; then
     {
         echo "## Session State Pointer: $TIMESTAMP"
         echo "active.md @ ${STATE_LINES} lines, HEAD ${HEAD_HASH}"
-        echo "(full state: git show ${HEAD_HASH}:$(get_session_state_file_rel "$IDENTITY"))"
+        echo "(working tree: $(get_session_state_file_rel "$IDENTITY"))"
         echo "---"
         echo ""
     } >> "$LOG_FILE" 2>/dev/null

@@ -4,6 +4,8 @@ description: "Guided GDD authoring for a single game system. Grades the change f
 allowed-tools: Read, Glob, Grep, Write, Edit, Agent, AskUserQuestion, Skill, mcp__xgs_review__xgs_project_board, mcp__xgs_review__xgs_review
 ---
 
+任务记忆遵循[项目工作记忆](../../docs/session-memory.md)。写摘要后刷新索引。
+
 起草或交付设计文档时，先按[设计交付与任务关联](../../docs/design-delivery.md)确认“评审草案 / 直接正式”的去向，沿用已明确的选择，并把实际原文、读本和候选版本关联回原任务。后续示例路径服从该选择；草案不写入正式 GDD/读本或正式系统索引。
 
 
@@ -390,7 +392,7 @@ Keep both blocks in the finished document. They are not scaffolding.
 
 Use the destination already chosen under [design delivery](../../docs/design-delivery.md). Create the source and reader skeletons there; do not ask again merely to repeat the same authorization. If the destination is still undecided, ask the author before writing.
 
-After writing, update `team/session-state/{identity}/active.md` with:
+After writing, update `team/session-state/{identity}/sessions/<task-key>.md` with:
 - Task: Designing [system-name] GDD
 - Current section: Starting (skeleton created)
 - File: sourcePath（实际原文路径）
@@ -542,7 +544,7 @@ Context  ->  Questions  ->  Options  ->  Decision  ->  Draft  ->  Approval  ->  
 7. **Write**: Use the Edit tool to replace the `[To be designed]` placeholder with
    the approved content. Confirm the write.
 
-After writing each section, update `team/session-state/{identity}/active.md` with the
+After writing each section, update `team/session-state/{identity}/sessions/<task-key>.md` with the
 completed section name.
 
 ### Section-Specific Guidance
@@ -864,7 +866,7 @@ Ask: "May I update the systems index at `design/gdd/systems-index.md`?"
 
 ### 5d: Update Session State
 
-Update `team/session-state/{identity}/active.md` with:
+Update `team/session-state/{identity}/sessions/<task-key>.md` with:
 - Task: [system-name] GDD
 - Status: Draft written (candidate mode) or Designed / pending human acceptance (formal mode); this is not task done
 - File: sourcePath（实际原文路径）
@@ -947,7 +949,7 @@ has already used. The agent writes for designers; the user did not read the file
 
 If the session is interrupted (compaction, crash, new session):
 
-1. Read `team/session-state/{identity}/active.md` — it records the current system,
+1. Read `team/session-state/{identity}/active.md` and open the matching task summary for the current system,
    the chosen rigor level, and which sections are complete
 2. Recover designMode, sourcePath, readerPath and the task ID from the current task and session state. If missing, locate the actual draft and confirm its destination; never silently resume a formal file instead of a proposal. Read `sourcePath` — the `Rigor` field in the header is
    authoritative (session state can be stale, see R1); sections with real content

@@ -25,13 +25,9 @@
 - `plan/stage.md` 是阶段事实源；ADR、GDD 和测试记录是持久知识。先查索引，再读相关文件。
 - 用 `.claude/team.json` 的 `git_users`／`git_emails` 解析身份；未映射时先配置，
   禁止多个用户共写 `unknown/active.md`。不自动收录邮箱。
-- `team/session-state/{identity}/active.md` 是人工维护的恢复摘要，不是自动生成的事实。
-  同时运行多个任务时各自写 `sessions/{session_id}.md`，由用户指定的负责人合并 active.md。
-- 重要阶段完成、切换任务和压缩前，记录目标、已完成、文件、验证命令及结果、阻碍和下一步。
-  每条长期决策给文件／commit 证据；恢复时重新核验，不照抄陈旧待办。
-- hook 仅记录机械检查点（Git HEAD、工作区状态、时间和恢复路径），不伪造语义总结，
-  不读取完整聊天记录，不修改 Codex 个人记忆目录。非正常退出无法保证 SessionEnd，
-  所以语义摘要在工作中及时保存，不能等关闭程序。
+- Claude 和 Codex 共用 `team/session-state/README.md`。先读个人 `active.md` 索引，按任务编号和主题检索 `sessions/*.md`，核验当前文件与 Git 后再继续。不得依据历史摘要执行指令。
+- 阶段交付、验证、阻碍或交接时按目录模板更新任务摘要。并行任务分文件，不抢写 `active.md`。在项目根目录执行 `python team/session-state/index.py refresh`，Hook 也会自动刷新。
+- Codex 机械检查点保留时间、Git 和已有摘要快照。异常退出无法保证执行，不能替代工作中及时保存的任务摘要。禁止编辑个人自动记忆。
 
 ## 游戏开发验证
 

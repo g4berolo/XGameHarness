@@ -20,7 +20,7 @@
 
 **Why**: 这三类来源是 *intent snapshot*，不是 *current state*。会随 intermediate commit 与 review pass 失效，但不主动更新。
 
-- `active.md "下一步"` 在 session start 时写，commit 之间不刷新
+- `active.md "下一步"` 来自历史摘要或手写交接，即使索引已刷新，内容也可能过期
 - ADR 标题 vocabulary 描述 "决策内容"（如 "招募引擎重写"），P3 反向 patch Applied 后该词已 stale
 - Status `In Design (Provisional — 待 X 后冻结)` 模式下，trigger X 满足后 status word 不自动更新
 

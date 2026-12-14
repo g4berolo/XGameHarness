@@ -1,0 +1,170 @@
+"""File-only task memory. Also distributed as team/session-state/index.py."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import quote
+
+BEGIN = "<!-- XGameHarness:memory:begin -->"
+END = "<!-- XGameHarness:memory:end -->"
+GROUPS = ("进行中", "待确认", "受阻", "已完成", "待核对", "已归档", "已替代")
+
+
+def local_identity(root):
+    roster = json.loads((root / ".claude/team.json").read_text("utf-8-sig"))["identities"]
+    for field, setting in (("git_users", "user.name"), ("git_emails", "user.email")):
+        value = subprocess.run(["git", "-C", str(root), "config", setting],
+                               capture_output=True, encoding="utf-8", timeout=10).stdout.strip()
+        hits = [name for name, entry in roster.items() if value and value in entry.get(field, [])]
+        if len(hits) > 1:
+            raise ValueError("身份映射不唯一，请核对 .claude/team.json")
+        if hits:
+            return hits[0]
+    raise ValueError("未找到当前 Git 身份的项目映射")
+
+
+def checked(root, relative):
+    path = root / relative
+    if path.resolve() != path:
+        raise ValueError(f"记忆路径不能重定向：{relative}")
+    return path
+
+
+def directories(root, who):
+    if not re.fullmatch(r"[a-z][a-z0-9_-]*", who) or who == "unknown":
+        raise ValueError("无法确认记忆归属")
+    return (checked(root, f"team/session-state/{who}"),
+            checked(root, f".claude/state/memory/{who}"))
+
+
+def field(text, name):
+    match = re.search(rf"^(?:- )?{name}[：:][ \t]*(.+)$", text.split("\n## ", 1)[0], re.M)
+    return match[1].strip()[:100] if match else ""
+
+
+def scan(home, cache):
+    retired = checked(cache, "retired.md")
+    excluded = set(retired.read_text("utf-8-sig").splitlines()) if retired.is_file() else set()
+    sessions = checked(home, "sessions")
+    for folder in (home, sessions):
+        for path in sorted(folder.glob("*.md")):
+            if path.name in ("active.md", "README.md") and folder == home:
+                continue
+            if not path.is_file() or path.resolve() != path or path.name.startswith("."):
+                continue
+            rel = path.relative_to(home).as_posix()
+            try:
+                text = path.read_text("utf-8-sig")
+            except (FileNotFoundError, UnicodeDecodeError) as exc:
+                print(f"跳过无法读取的摘要 {rel}：{exc}", file=sys.stderr)
+                continue
+            checksum = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            if f"- {checksum} {rel}" in excluded:
+                continue
+            title = re.search(r"^# +(.+)$", text, re.M)
+            status = field(text, "状态")
+            yield (status if status in GROUPS else "待核对",
+                   field(text, "更新"), rel, title[1].strip()[:100] if title else path.stem,
+                   field(text, "任务"), field(text, "Sprint"), text)
+
+
+def label(row):
+    _, date, rel, title, task, sprint, _ = row
+    name = " · ".join(filter(None, (title, task, sprint, date)))
+    name = re.sub(r"([\\\[\]`*_<>])", r"\\\1", name)
+    return f"- [{name}]({quote(rel)})"
+
+
+def render(rows):
+    lines = [BEGIN, "## 工作索引", "", "按任务打开摘要，先核对实际文件与 Git。此区自动更新。"]
+    for group in GROUPS:
+        entries = sorted((r for r in rows if r[0] == group), key=lambda r: (r[1], r[2]), reverse=True)
+        if entries:
+            lines.extend(["", f"### {group}（{len(entries)}）", ""])
+            lines.extend(map(label, entries))
+    if not rows:
+        lines.extend(["", "暂无任务摘要。"])
+    return "\n".join([*lines, END])
+
+
+def refresh(root, who):
+    home, cache = directories(root, who)
+    index = checked(home, "active.md")
+    cache.mkdir(parents=True, exist_ok=True)
+    # Serialize the scan as well as the replace, so an older scan cannot win.
+    lock = checked(cache, "index.lock")
+    for _ in range(50):
+        try:
+            lock.mkdir()
+            break
+        except FileExistsError:
+            time.sleep(.04)
+    else:
+        raise ValueError(f"索引正在更新，稍后重试。若上次异常退出，请检查 {lock}")
+    try:
+        before = index.read_bytes() if index.exists() else None
+        original = before.decode("utf-8") if before is not None else ""
+        rows = list(scan(home, cache))
+        block = render(rows)
+        if BEGIN in original or END in original:
+            if original.count(BEGIN) != 1 or original.count(END) != 1 or original.index(BEGIN) > original.index(END):
+                raise ValueError("active.md 自动区标记不完整，已保留原文")
+            body = original.split(BEGIN)[0] + block + original.split(END)[1]
+        elif original and not rows:
+            return original, rows
+        else:
+            body = (original + "\n\n" if original else f"# {who} 的工作记忆\n\n") + block + "\n"
+        if body != original:
+            home.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=home, delete=False, suffix=".tmp") as tmp:
+                tmp.write(body.encode("utf-8"))
+            try:
+                if (index.read_bytes() if index.exists() else None) != before:
+                    raise ValueError("更新期间 active.md 已被编辑，请重新生成")
+                os.replace(tmp.name, index)
+            finally:
+                Path(tmp.name).unlink(missing_ok=True)
+        return body, rows
+    finally:
+        lock.rmdir()
+
+
+def search(root, who, terms, history=False):
+    for row in scan(*directories(root, who)):
+        if row[0] in ("已归档", "已替代") and not history:
+            continue
+        source = (row[2] + "\n" + row[-1]).casefold()
+        if all(t.casefold() in source for t in terms):
+            print(f"{row[0]}  team/session-state/{who}/{row[2]}  {row[3]}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["refresh", "search"])
+    parser.add_argument("terms", nargs="*")
+    parser.add_argument("--project", type=Path, default=Path.cwd())
+    parser.add_argument("--history", action="store_true")
+    args = parser.parse_args()
+    root = args.project.resolve()
+    who = local_identity(root)
+    if args.action == "refresh":
+        refresh(root, who)
+        print(f"team/session-state/{who}/active.md")
+    else:
+        search(root, who, args.terms, args.history)
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        sys.exit(f"无法处理任务记忆：{exc}")

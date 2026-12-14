@@ -45,7 +45,7 @@ Check:
   both of which can create it from the harness template.
 - **Planning artifacts?** Check for files in `plan/sprints/` or `plan/milestones/`.
 - **Session state?** Resolve identity from `git config user.name` via `.claude/team.json`
-  and check `team/session-state/{identity}/active.md`.
+  and follow `team/session-state/README.md` to search `team/session-state/{identity}/active.md` and open matching task summaries.
 - **Memo inbox?** In XGS, use the read-only list action of `xgs_memo` for active incoming items. If unavailable, label the online inbox unavailable, not empty. Also glob `team/memo/{identity}/open/*.md` (exclude `.gitkeep`) to detect
   unprocessed cross-developer pings. For each, read frontmatter `from` + first `# ...`
   heading for dashboard preview. Protocol detail: `${CLAUDE_PLUGIN_ROOT}/docs/team-memo-protocol.md`.

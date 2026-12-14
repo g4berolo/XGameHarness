@@ -167,6 +167,83 @@ class CodexIntegration(unittest.TestCase):
         self.assertEqual(len(snapshots), 2)
         self.assertTrue(all(p.read_text(encoding="utf-8") == "Uncommitted recovery\n" for p in snapshots))
 
+    def test_shared_file_memory(self):
+        self.init()
+        directory = self.project / "team/session-state"
+        home = directory / "tester"
+        sessions = home / "sessions"
+        sessions.mkdir(parents=True)
+        index = home / "active.md"
+        index.write_text("保留人工交接\n", encoding="utf-8")
+        (home / "notes.md").write_text("# 个人备忘", encoding="utf-8")
+        (sessions / "相机 调整.md").write_text("# 相机调整\n- 任务：NH-21\n- Sprint：S3\n- 状态：进行中\n缩放", encoding="utf-8")
+        (sessions / "second.md").write_text("# 方案复核\n- Sprint：S4\n- 状态：待确认", encoding="utf-8")
+        (sessions / "old.md").write_text("# 旧交付\n- 状态：已替代\n旧缩放", encoding="utf-8")
+        other = directory / "someone"
+        other.mkdir()
+        (other / "memo.md").write_text("# 别人", encoding="utf-8")
+        result = self.hook("start")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        hint = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+        for word in ("相机调整", "S4", "个人备忘", "保留人工交接", "NH-21"):
+            self.assertIn(word, hint)
+        self.assertNotIn("别人", hint)
+        self.assertIn("%20", index.read_text(encoding="utf-8"))
+        command = [sys.executable, str(directory / "index.py")]
+        def run(*args):
+            return subprocess.run([*command, *args], cwd=self.project, check=True,
+                                  capture_output=True, encoding="utf-8").stdout
+        self.assertIn("相机 调整.md", run("search", "nh-21", "缩放"))
+        self.assertNotIn("旧交付", run("search", "缩放"))
+        self.assertIn("旧交付", run("search", "缩放", "--history"))
+        original = index.read_bytes()
+        processes = [subprocess.Popen([*command, "refresh"], cwd=self.project,
+                                       stdout=subprocess.DEVNULL) for _ in range(4)]
+        self.assertEqual([p.wait(timeout=20) for p in processes], [0] * 4)
+        self.assertEqual(index.read_bytes(), original)
+        index.write_text("<!-- XGameHarness:memory:begin -->保留", encoding="utf-8")
+        self.assertIn("未更新", self.hook("start").stderr)
+        self.assertEqual(index.read_text(encoding="utf-8"), "<!-- XGameHarness:memory:begin -->保留")
+
+    def test_retirement_is_content_scoped(self):
+        import hashlib
+        self.init()
+        directory = self.project / "team/session-state/tester"
+        task = directory / "sessions/legacy.md"
+        task.parent.mkdir(parents=True)
+        cache = self.project / ".claude/state/memory/tester"
+        cache.mkdir(parents=True)
+        checksum = hashlib.sha256(b"# old\n").hexdigest()
+        (cache / "retired.md").write_text(f"- {checksum} sessions/legacy.md\n", encoding="utf-8")
+        task.write_bytes(b"# old\r\n")
+        self.assertNotIn("legacy.md", self.hook("start").stdout)
+        task.write_text("# new", encoding="utf-8")
+        self.assertIn("legacy.md", self.hook("start").stdout)
+        self.assertEqual(task.read_text(encoding="utf-8"), "# new")
+
+    def test_claude_and_codex_discover_same_task(self):
+        bash = shutil.which("bash")
+        if not bash:
+            self.skipTest("Git Bash unavailable")
+        self.init()
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", CLAUDE_PROJECT_DIR=str(self.project))
+        for name in ("PLUGIN_ROOT", "CODEX_THREAD_ID"):
+            env.pop(name, None)
+        def claude(action):
+            return subprocess.run([sys.executable, str(HOOK), action], cwd=self.project,
+                                  input=json.dumps({"cwd": str(self.project), "session_id": "c1"}),
+                                  env=env, capture_output=True, encoding="utf-8", check=True)
+        task = self.project / "team/session-state/tester/sessions/20261201-handoff.md"
+        task.parent.mkdir(parents=True)
+        task.write_text("# 跨端交接\n- 状态：进行中", encoding="utf-8")
+        claude("checkpoint")
+        self.assertIn("跨端交接", self.hook("start").stdout)
+        task.write_text("# 另一轮交接\n- 状态：已完成", encoding="utf-8")
+        self.assertEqual(self.hook("checkpoint").returncode, 0)
+        self.assertIn("另一轮交接", claude("start").stdout)
+        self.assertIn("另一轮交接", claude("compact").stdout)
+        self.assertNotIn("跨端交接", (task.parents[1] / "active.md").read_text(encoding="utf-8"))
+
     def test_unknown_identity_does_not_write_shared_memory(self):
         result = self.hook("end")
         self.assertEqual(result.returncode, 0, result.stderr)

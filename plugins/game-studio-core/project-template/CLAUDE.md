@@ -20,6 +20,8 @@
 
 ## Project Structure
 
+跨会话工作先读 [项目工作记忆](team/session-state/README.md)，检索个人索引与任务摘要。
+
 <!-- 写项目自己的 directory-structure 后引入: @.claude/docs/directory-structure.md -->
 
 harness 项目契约（hooks / skills 依赖的目录约定）：`design/gdd/`（GDD）、

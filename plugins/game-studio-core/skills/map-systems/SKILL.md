@@ -4,6 +4,8 @@ description: "Decompose a game concept into individual systems, map dependencies
 allowed-tools: Read, Glob, Grep, Write, Edit, AskUserQuestion, Skill, mcp__xgs_review__xgs_project_board, mcp__xgs_review__xgs_review
 ---
 
+任务记忆遵循[项目工作记忆](../../docs/session-memory.md)。写摘要后刷新索引。
+
 起草或交付设计文档时，先按[设计交付与任务关联](../../docs/design-delivery.md)确认“评审草案 / 直接正式”的去向，沿用已明确的选择，并把实际原文、读本和候选版本关联回原任务。后续示例路径服从该选择；草案不写入正式 GDD/读本或正式系统索引。
 
 
@@ -211,7 +213,7 @@ formal delivery, apply the author's selected delivery mode to this same path.
 
 ### Step 5c: Update Session State
 
-After writing, update `team/session-state/{identity}/active.md` with:
+After writing, update `team/session-state/{identity}/sessions/<task-key>.md` with:
 - Task: Systems decomposition
 - Status: Record the actual stage (draft, submitted for review, or formal).
 - File: Record the actual source path and, for a draft, its formal target.
@@ -293,7 +295,7 @@ This skill follows the collaborative design principle at every phase:
 4. **Incremental writing**: Update the systems index after each system is designed
 5. **Handoff**: Individual GDD authoring is owned by `/design-system`, which handles
    incremental section writing, cross-referencing, design review, and index updates
-6. **Session state updates**: Write to `team/session-state/{identity}/active.md` after
+6. **Session state updates**: Write to `team/session-state/{identity}/sessions/<task-key>.md` after
    each milestone (index created, system designed, priorities changed)
 
 **Never** auto-generate the full systems list and write it without review.

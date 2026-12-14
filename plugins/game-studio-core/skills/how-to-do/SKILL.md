@@ -60,8 +60,7 @@ skill**，而是组织成建议流程(pipeline)：
 ## 模式 B：无参数调用（"我现在该干嘛"）
 
 1. 收集项目现状（存在才读，全部有守卫）：
-   - `team/session-state/{identity}/active.md` 的"下一步"（注意 R1：这是 intent
-     snapshot，引用前验证对应文件真实状态）
+   - 按 `team/session-state/README.md` 从个人 `active.md` 找到相关任务摘要，读取“下一步”，引用前验证对应文件真实状态
    - `plan/stage.md`（frontmatter 的 `current_stage` + 矩阵里未完成的 Critical 行）
      / `plan/sprints/` 最新 sprint 的未完成项
    - XGS 在线收件箱（用 team-memo 查询）和旧文件 `team/memo/{identity}/open/` 未处理 memo

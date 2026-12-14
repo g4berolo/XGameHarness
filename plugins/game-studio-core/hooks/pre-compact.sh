@@ -10,43 +10,7 @@ echo "=== SESSION STATE BEFORE COMPACTION ==="
 echo "Timestamp: $(date)"
 echo "Developer: $IDENTITY"
 
-# --- Active session state file (identity-aware) ---
-STATE_FILE=$(get_session_state_file "$IDENTITY")
-if [ -f "$STATE_FILE" ]; then
-    echo ""
-    echo "## Active Session State (from $STATE_FILE)"
-    STATE_LINES=$(wc -l < "$STATE_FILE" 2>/dev/null | tr -d ' ')
-    if [ "$STATE_LINES" -gt 100 ] 2>/dev/null; then
-        head -n 100 "$STATE_FILE"
-        echo "... (truncated — $STATE_LINES total lines, showing first 100)"
-    else
-        cat "$STATE_FILE"
-    fi
-else
-    echo ""
-    echo "## No active session state file found"
-    echo "Consider maintaining $STATE_FILE for better recovery."
-fi
-
-# --- Custom memory/todo files ---
-STATE_DIR=$(get_session_state_dir "$IDENTITY")
-if [ -d "$STATE_DIR" ]; then
-    MEMORY_FILES=$(find "$STATE_DIR" -maxdepth 1 -name "*.md" ! -name "active.md" 2>/dev/null)
-    if [ -n "$MEMORY_FILES" ]; then
-        echo ""
-        echo "## Custom Memory Files"
-        echo "$MEMORY_FILES" | while read -r mf; do
-            echo "### $(basename "$mf")"
-            MF_LINES=$(wc -l < "$mf" 2>/dev/null | tr -d ' ')
-            if [ "$MF_LINES" -gt 30 ] 2>/dev/null; then
-                head -n 30 "$mf" 2>/dev/null
-                echo "... (truncated — $MF_LINES total lines)"
-            else
-                cat "$mf" 2>/dev/null
-            fi
-        done
-    fi
-fi
+# dispatch.py provides the shared Markdown memory index.
 
 # --- Files modified this session (unstaged + staged + untracked) ---
 echo ""
@@ -101,7 +65,7 @@ echo "Context compaction occurred at $(date)." \
 
 echo ""
 echo "## Recovery Instructions"
-echo "After compaction, read $STATE_FILE to recover full working context."
+echo "After compaction, follow team/session-state/README.md to reopen relevant task notes."
 echo "Then read any files listed above that are being actively worked on."
 echo "=== END SESSION STATE ==="
 

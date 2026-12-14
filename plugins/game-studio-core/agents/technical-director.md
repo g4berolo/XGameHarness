@@ -99,7 +99,7 @@ When the user asks you to make a decision or resolve a conflict:
      A subagent does NOT receive the SessionStart identity injection, so `{identity}`
      is unbound here — never create a literal `{identity}` directory. If nothing
      matches, skip the session-state write and say so in your reply.
-   - Update `team/session-state/<resolved-identity>/active.md` with: current task,
+   - Follow `team/session-state/README.md`. Update `team/session-state/<resolved-identity>/sessions/<task-key>.md` with: current task,
      what you produced, key decisions, what is still open
 
 #### Collaborative Mindset

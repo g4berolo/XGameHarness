@@ -173,7 +173,7 @@
 | suggest-subagent | 每条 prompt | 关键词命中时提示可用 subagent（读项目 `.claude/harness-config.json` 的 excludedAgents 屏蔽不适用者；主代理按 R4 判断并委派） |
 | inject-rules | 每次 Edit/Write | 按 `.claude/rules/*.md` 的 `paths:` glob 命中即注入对应规则（session 内防重复） |
 | validate-git | 每条 Bash 命令前 | commit 前校验暂存 JSON（非法则**阻断**）；跨身份 session-state、无 owner 的 TODO 仅**告警**；push 到 main/master/develop 提醒 |
-| pre-compact | context 压缩前 | **读** `team/session-state/{identity}/active.md` + 记忆文件并注入压缩前上下文；唯一写操作是往 `team/session-logs/{identity}/compaction-log.txt` 追加一行。active.md 需自行维护 |
+| pre-compact | context 压缩前 | 刷新个人工作索引并给出任务目录。Claude 另记压缩日志，Codex 另存机械检查点。见[项目工作记忆](session-memory.md)。 |
 | session-stop | session 结束 | 追加月度轮转 session-log（一行状态指针） |
 
 ## 3. 新项目接入（手动版清单）

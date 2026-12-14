@@ -46,38 +46,7 @@ if [ -d "client/Source" ]; then
     fi
 fi
 
-# --- Active session state recovery (identity-aware) ---
-STATE_FILE=$(get_session_state_file "$IDENTITY")
-if [ -f "$STATE_FILE" ]; then
-    echo ""
-    echo "=== ACTIVE SESSION STATE DETECTED ==="
-    echo "Your session state: $STATE_FILE"
-    echo "Read this file to recover context and continue where you left off."
-    echo ""
-    echo "Quick summary:"
-    head -20 "$STATE_FILE" 2>/dev/null
-    TOTAL_LINES=$(wc -l < "$STATE_FILE" 2>/dev/null)
-    if [ "$TOTAL_LINES" -gt 20 ]; then
-        echo "  ... ($TOTAL_LINES total lines — read the full file to continue)"
-    fi
-    echo "=== END SESSION STATE PREVIEW ==="
-fi
-
-# --- Show custom memory/todo files ---
-STATE_DIR=$(get_session_state_dir "$IDENTITY")
-if [ -d "$STATE_DIR" ]; then
-    MEMORY_FILES=$(find "$STATE_DIR" -maxdepth 1 -name "*.md" ! -name "active.md" 2>/dev/null)
-    if [ -n "$MEMORY_FILES" ]; then
-        echo ""
-        echo "=== YOUR MEMORY FILES ==="
-        echo "$MEMORY_FILES" | while read -r mf; do
-            BASENAME=$(basename "$mf" .md)
-            LINES=$(wc -l < "$mf" 2>/dev/null | tr -d ' ')
-            echo "  $mf ($LINES lines)"
-        done
-        echo "=== END MEMORY FILES ==="
-    fi
-fi
+# dispatch.py provides the shared Markdown memory index.
 
 # --- Path-scoped rules (full content for first-edit coverage) ---
 # PostToolUse fires AFTER an edit, so inject-rules.py alone cannot govern the

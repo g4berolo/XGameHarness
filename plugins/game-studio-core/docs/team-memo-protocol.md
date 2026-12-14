@@ -143,7 +143,7 @@ git log -- team/memo/                # 文件便条及实时便条的最终归�
 - Sprint task 分配 → `plan/sprints/sprint-XXX.md`
 - 里程碑级 handoff → `team/handoff/HANDOFF.md`
 - 即时讨论 → IM 工具
-- 给自己留备忘 → `team/session-state/{identity}/active.md` 或 personal memory files
+- 给自己留备忘 → `team/session-state/{identity}/sessions/<任务键>.md` 或个人备忘
 
 **适用场景**:
 
