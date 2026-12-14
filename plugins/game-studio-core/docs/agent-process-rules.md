@@ -39,49 +39,17 @@
 
 ---
 
-## R2 Language preference: Chinese
+## R2 中文表达
 
-**Rule**: 默认中文回应所有 user-facing 文本。
+用户有语言或风格要求时按要求写。默认用自然的简体中文，适用于回答、提问和选项、计划、任务说明、进度与交付文档。
 
-**适用**:
-- 主对话回应（含 caveman mode 叠加 = 中文 caveman）
-- AskUserQuestion 的 question + option label + description
-- 任务计划 / Phase 命名 / 状态汇报
-- TaskCreate subject + description
+- 先回答对方最关心的问题。说明改动时讲清楚谁做了什么、结果如何、还有什么没验证。简单问题直接回答，不必每次都套一份报告。
+- 常用词直接说中文，例如“已暂存”“还没推送”。读者需要对照外文界面或区分同名概念时，再附原词。保留团队惯用的 GDD、UE、PIE 等名称。
+- 用具体的动作说明变化。“玩家换季后才能播种”和“换季后系统自动播种”是两条不同的规则。可以精简措辞，不能改掉执行者、条件、先后顺序或例外。
+- 路径、任务编号、代码标识符、命令、日志与用户要求照录的原话保持原样。需要解释时另写一句。沿用项目已有术语、章节名和代码注释风格。
+- 提交说明与合并请求遵循用户要求和项目约定。没有约定时参考仓库近期写法。
 
-**按项目约定或原文保留**
-- Code (C++/Blueprint identifier / 注释中已有英文模式按既有风格)
-- 提交说明、合并请求标题和正文遵循用户要求与项目约定。项目指定中文就使用中文，未约定时参考同仓库近期惯例。
-- 技术名词：类名、枚举值、API 签名、UE 内置概念（`UWorldSubsystem` / `FInstancedStruct` / `Lumen` 等）
-- 引用文件路径 / GDD 章节命名按既有 codebase 命名匹配（中文则中文，英文则英文）
-- Error message / log 原文不翻译
-
-**词类细化规则**（2026-05-24 用户反馈 — vocab 层细化，非 verbosity 层）:
-
-| 词类 | 写法 | 示例 |
-|---|---|---|
-| 普通操作动词 | 中文为主，括号 optional 注英文 | "提交(commit)" / "推送(push)" / "拉取(pull)" / "改一下" / "合并(merge)" |
-| 状态形容词 | "中文(英文)" 注解形式 | "未跟踪(untracked)" / "已暂存(staged)" / "待办(pending)" / "过期(stale)" |
-| 专业名词 | 首次出现 "中文(英文)" 注解，后续段落可只用英文 | 第一次 "组件(Component)"，第二次起直接 "Component" |
-| 项目代号 / 任务 ID | 原文 | `PP-E3` / `S1-T2` / `R-001` / `ADR-0005` / `sprint-001` |
-| 文件路径 / 类名 / API | 原文 | `client/Source/.../RoomBase.cpp` / `ARoomBase` / `SetRelativeLocation` |
-| UE 内置概念缩写 | 原文 | `PIE` / `BP` / `UMG` / `UCLASS` / `Lumen` / `Nanite` |
-
-**反例对比**:
-
-| ❌ Before | ✅ After |
-|---|---|
-| "OK 跑 commit？" | "OK 提交(commit)？" |
-| "保持 untracked，session-log 自动累积" | "保持未跟踪(untracked)，会话日志(session-log)自动累积" |
-| "把它 patch 一下" | "改一下" / "修补(patch)一下" |
-| "memory 文件不在 repo" | "记忆(memory)文件不在仓库(repo)" |
-| "git status 显示 staged" | "`git status` 显示已暂存(staged)" |
-
-**RichLethe 触发 (2026-05-24 P29)**: 用户在 session 收尾对话中 flag："OK 跑 commit？" 这类 RuMa style（中英 token 同句混搭）让中文用户在每句话内做语言上下文切换，降低阅读速度。要求细化 R2 至动词 / 状态词 / 专业名词三层。**注意**：中文化是 vocabulary 层（用什么词），不是 verbosity 层（说多少话）— caveman / fragments / 省主语风格不受影响。
-
-**Caveman mode 协同**: caveman = 压缩规则；中文 = 语言。两者叠加 → 中文 caveman:
-- ✅ "句号删；fragments OK；技术词精确"
-- ❌ 不要 caveman 化技术名词或文件路径
+起草或润色中文策划案、读本、技术说明和界面文案时，按需参考 [natural-chinese](../skills/natural-chinese/SKILL.md)。交付格式和验收要求仍按相应的项目规则执行。
 
 ---
 

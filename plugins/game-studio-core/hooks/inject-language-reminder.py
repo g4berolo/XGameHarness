@@ -2,16 +2,13 @@
 """Small language reminder shared with project-specific conventions."""
 from __future__ import annotations
 
-import io
 import json
 import sys
 
-if hasattr(sys.stdout, "buffer"):
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-if hasattr(sys.stderr, "buffer"):
-    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
-
-REMINDER = """R2 默认中文回复，标识符、路径、日志保留原文。提交和 PR 语言按当前项目约定执行。"""
+REMINDER = (
+    "R2 默认用自然的简体中文，常用词不必附英文。说清谁做了什么，保留关键条件和例外。"
+    "标识符、路径和日志照录。提交和 PR 遵循项目约定。"
+)
 
 
 def main() -> int:
@@ -26,4 +23,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main())

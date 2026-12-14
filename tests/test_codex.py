@@ -593,7 +593,7 @@ class CodexIntegration(unittest.TestCase):
         self.assertEqual(self.hook("git", {"tool_input": {"cmd": "git commit -m test", "workdir": str(other)}}).returncode, 0)
         self.assertEqual(self.hook("git", {"tool_input": {"cmd": f'git -C "{other}" commit -m test'}}).returncode, 0)
 
-    def test_claude_python_dispatch_preserved(self):
+    def test_shared_language_reminder(self):
         env = dict(os.environ)
         env.pop("PLUGIN_ROOT", None)
         env.pop("CODEX_THREAD_ID", None)
@@ -601,12 +601,32 @@ class CodexIntegration(unittest.TestCase):
                                 capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
-        # A "model" field in a Claude payload must not reroute it to the Codex handlers.
+        # Host-specific payload fields should not change the shared writing guidance.
         payload = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "hi", "model": "claude-x"})
         claude = subprocess.run([sys.executable, str(HOOK), "language"], input=payload, env=env,
                                 capture_output=True, encoding="utf-8")
         self.assertEqual(claude.returncode, 0, claude.stderr)
-        self.assertIn("R2", json.loads(claude.stdout)["hookSpecificOutput"]["additionalContext"])
+        codex = self.hook("language", {"prompt": "请改写这段读本"})
+        self.assertEqual(codex.returncode, 0, codex.stderr)
+        self.assertEqual(json.loads(result.stdout), json.loads(claude.stdout))
+        self.assertEqual(json.loads(claude.stdout), json.loads(codex.stdout))
+        reminder = json.loads(codex.stdout)["hookSpecificOutput"]["additionalContext"]
+        for term in ("R2", "中文", "条件", "例外", "标识符", "路径", "日志", "项目约定"):
+            self.assertIn(term, reminder)
+        self.assertLess(len(reminder), 120)
+        self.assertNotIn("请改写这段读本", reminder)
+
+    def test_chinese_writing_guidance(self):
+        skill = CORE / "skills/natural-chinese/SKILL.md"
+        for ref in ("game-design.md", "team-writing.md"):
+            self.assertIn("references/" + ref, skill.read_text(encoding="utf-8"))
+            self.assertTrue((skill.parent / "references" / ref).is_file())
+        for path in ("rules/design-docs.md", "skills/design-system/SKILL.md",
+                     "skills/write-digest/SKILL.md", "skills/proposal-draft/SKILL.md"):
+            content = (CORE / path).read_text(encoding="utf-8")
+            self.assertNotRegex(content, r"不超过\s*(?:30\s*字|四行)|句子那十条")
+            if path.startswith("skills/"):
+                self.assertIn("../natural-chinese/SKILL.md", content)
 
     def test_non_object_payload(self):
         result = subprocess.run([sys.executable, str(HOOK), "start"], input='[]',

@@ -8,6 +8,8 @@ description: "起草GDD、系统设计或Sprint方案，确认评审草案或直
 
 # 候选方案起草
 
+起草中文方案时按需参考 [natural-chinese](../natural-chinese/SKILL.md)。保留设计者原话，分清已确定的规则、待讨论的建议和未决问题。
+
 参数：主题，分类 gdd / systems / sprint。
 
 需要把讨论整理后提交 XGS、汇总评论或修订已有候选时，在当前任务中读取并执行 [proposal-review](../proposal-review/SKILL.md)，不要要求用户另行调用技能。起草是准备步骤；用户已要求新增评审或选择修订旧案时，必须继续用 XGS 原生工具完成提交与核验，不能停在本地文件。

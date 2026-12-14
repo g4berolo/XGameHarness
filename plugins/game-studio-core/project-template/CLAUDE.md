@@ -52,10 +52,9 @@ Complete the requested work, verify it, and report results and unresolved decisi
 
 ## Language
 
-**中文为主**。所有用户面向(user-facing)文本默认中文回复。完整 R2 词类细化规则由
-XGameHarness 插件 hook 每条 prompt 自动注入；被用户指出违规时：立即承认 + 重写违规
-段落 + 不辩解。
-
+默认用自然的简体中文，常用词不必附英文。把动作、条件和结果说清楚。
+起草或润色中文内容时按需参考 `natural-chinese`。技术原文和设计者原话照录。
+提交说明与合并请求沿用项目约定。详见插件 `docs/agent-process-rules.md` 的 R2。
 
 ## 任务与验收
 

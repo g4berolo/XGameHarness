@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -19,7 +20,7 @@ from harness import digest, git, identity, load_json, project_root, read, safe_p
 LEGACY = {
     "start": "session-start.sh", "gaps": "detect-gaps.sh",
     "git": "validate-git.sh", "rules": "inject-rules.py",
-    "language": "inject-language-reminder.py", "suggest": "suggest-subagent.py",
+    "suggest": "suggest-subagent.py",
     "compact": "pre-compact.sh", "end": "session-stop.sh",
 }
 
@@ -336,7 +337,7 @@ def codex(action: str, data: dict) -> int:
     root = project_root(data.get("cwd") or os.getcwd())
     event = data.get("hook_event_name") or {
         "start": "SessionStart", "gaps": "SessionStart", "git": "PreToolUse",
-        "rules": "PostToolUse", "language": "UserPromptSubmit", "suggest": "UserPromptSubmit",
+        "rules": "PostToolUse", "suggest": "UserPromptSubmit",
         "compact": "PreCompact", "end": "SessionEnd", "checkpoint": "Stop"
     }[action]
     if action == "start":
@@ -353,8 +354,6 @@ def codex(action: str, data: dict) -> int:
     elif action == "gaps":
         missing = [p for p in ("AGENTS.md", "plan/stage.md", ".claude/team.json", ".codex/harness.json") if not (root / p).exists()]
         context(event, "项目接入缺项：" + ", ".join(missing) + "；运行 $project-init。" if missing else "")
-    elif action == "language":
-        context(event, "默认使用中文回复，保留代码标识符和日志原文。")
     elif action == "suggest":
         # Advertise only roles that have actually been installed in this project.
         prompt = str(data.get("prompt", "")).lower()
@@ -400,6 +399,11 @@ def main() -> int:
     data = json.loads(raw) if raw.strip() else {}
     if not isinstance(data, dict):
         raise ValueError("hook payload must be a JSON object")
+    if action == "language":
+        # Use the same reminder in both hosts without starting another interpreter.
+        reminder = runpy.run_path(str(PLUGIN / "hooks/inject-language-reminder.py"))
+        context("UserPromptSubmit", reminder["REMINDER"])
+        return 0
     # Decide by host environment only. Codex exports PLUGIN_ROOT to plugin hooks (the
     # Windows commandWindows entry cannot even locate this file without it); Claude Code
     # exports neither. A payload field such as "model" is not a host marker: Claude

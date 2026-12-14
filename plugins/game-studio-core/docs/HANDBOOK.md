@@ -75,6 +75,7 @@
 | 画数据管线 / 血缘 / 敏感数据边界 | `archify`（`dataflow`） | 来源 → 转换 → 存储 → 下游消费者 |
 | **画状态机 / 生命周期 / 重试与终态** | `archify`（`lifecycle`） | GDD 里最常用的一种 —— 状态、事件、重试路径、终态 |
 | 不确定该用哪种图 | `node bin/archify.mjs guide "<场景>"` | cwd 在技能包根目录；它会推荐图型并给结构范例 |
+| 把策划案、技术说明或界面提示改成自然的中文 | `/natural-chinese` | 说明写给谁看，附上原文或已确认的规则。改稿保留条件、数值和例外 |
 | 给读本(digest)配一张读者看得懂的图 | `archify` + `/write-digest` | 先写读本定清楚要讲什么，再让 archify 出图；别反过来 |
 
 > **archify 是第三方 vendored 技能包，不是本 harness 写的**，整包收录自上游
@@ -167,7 +168,7 @@
 |---|---|---|
 | session-start | session 开始 | 项目横幅 + 身份识别（team.json × git user）+ active.md 恢复提示 + 项目规则索引和必要约束。首次编辑前按路径核对规则，收件箱由 `/start` 按需查询 |
 | detect-gaps | session 开始 | 文档缺口快扫，提示跑 /project-stage-detect |
-| inject-language-reminder | 每条 prompt | 默认中文，保留标识符和日志原文。提交和合并请求按项目约定 |
+| inject-language-reminder | 每条 prompt | 两端共用简短的中文表达提醒。写作和润色可参考 [natural-chinese](../skills/natural-chinese/SKILL.md) |
 | suggest-subagent | 每条 prompt | 关键词命中时提示可用 subagent（读项目 `.claude/harness-config.json` 的 excludedAgents 屏蔽不适用者；主代理按 R4 判断并委派） |
 | inject-rules | Read、Edit、Write、MultiEdit 和 apply_patch 前，编辑后补充 | 按项目路径提供匹配规则。按宿主、会话和内容指纹去重，规则变更或上下文压缩后重新核对，终端改文件前须主动查规则。见[规则机制](rules-mechanism.md) |
 | validate-git | Bash、exec_command 和 shell_command 前 | 核对识别到的提交范围，非法 JSON 会阻止提交。跨身份记录、未标经办人的 TODO、插件版本问题给出提醒。推送前核对目标和验证结果 |
