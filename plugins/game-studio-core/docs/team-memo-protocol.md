@@ -29,7 +29,7 @@ team/memo/
 │   └── closed/   <- recipient 处理完 mv 进来；本地审计
 ```
 
-身份按 `.claude/team.json` 解析 git config user.name。
+在线便条按当前工作室登录账号收发。旧便条按 `.claude/team.json` 的成员键查找，XGS 工作室以当前项目登录名为准，独立使用时依次匹配 Git 用户名和邮箱。
 
 ## Memo 文件命名
 

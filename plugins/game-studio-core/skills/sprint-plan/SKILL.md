@@ -1,6 +1,6 @@
 ---
 name: sprint-plan
-description: "起草或更新 Sprint、创建和编辑项目任务、调整人员与进度、记录验收或查询状态。新增任务时确认直接写入正式 Sprint 或提交任务评审，按开发者的选择执行。"
+description: "起草或更新 Sprint、创建和编辑项目任务、拆分子任务、关联前后置、调整人员与进度、记录验收或查询状态。新增任务时确认直接写入正式 Sprint 或提交任务评审，按开发者的选择执行。"
 allowed-tools: Read, Glob, Grep, Write, Edit, Agent, AskUserQuestion, mcp__xgs_review__xgs_project_board, mcp__xgs_review__xgs_review
 ---
 
@@ -19,6 +19,8 @@ When this skill is invoked:
 ## 执行类型与任务拆分（必须）
 
 先读[任务执行规则](../../docs/task-execution.md)。新增任务按“新增任务由开发者选择去向”处理，选择评审的条目转交 `proposal-review`。按独立交付物计数。甲编写 GDD、乙签收时只建一张任务卡，甲为经办人、乙为验收人。需要正式采纳时附候选版本、正式路径和采纳回执。乙另行制作参考图或做独立前置决策时才另设人工任务。
+
+按[子任务与任务关联](../../docs/task-execution.md#子任务与任务关联)区分独立子任务、前置依赖与普通关联。列出谁交付、谁在等、哪些验收受影响。草案中写清拟议关系，获准直接操作看板时优先复用已有卡。新增子任务用 `task.create` 带 `parentId`，已有任务用 `task.link`，按 UUID 核对两端。跨 Sprint 结转前检查受影响的任务，不自动改其他人的排期。
 
 ## 工作室实时看板
 

@@ -62,6 +62,18 @@ class SkillConsistency(unittest.TestCase):
             self.assertIn(token, contract)
         self.assertIn("evidenceId", read(CORE / "docs/design-delivery.md"))
 
+    def test_sprint_relationships_use_one_shared_board_contract(self):
+        for name in ("sprint-plan", "proposal-draft", "proposal-review"):
+            with self.subTest(name=name):
+                self.assertIn("../../docs/task-execution.md#子任务与任务关联", skill(name))
+        contract = read(CORE / "docs/task-execution.md")
+        section = contract.split("### 子任务与任务关联", 1)[1].split("\n### ", 1)[0]
+        for token in ("supportsTaskLinks", "task.relations", "parentId", "sourceCommentId",
+                      "task.link", "task.unlink", "task.reparent", "replaceLinkId", "linkId",
+                      "子项 → 父项", "前置 → 后续", "recheckRequired", "waitReason", "普通关联"):
+            self.assertIn(token, section)
+        self.assertIn("task.relations", read(CORE / "agents/producer.md"))
+
     def test_sync_preview_and_asset_preflight_are_ordered(self):
         knowledge = skill("knowledge-curate")
         self.assertLess(knowledge.index("syncPreview"), knowledge.index("expectedPlan"))

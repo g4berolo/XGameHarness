@@ -80,5 +80,5 @@ conversation history is secondary.
 If a session dies ("prompt too long") or you start a new session to continue work:
 
 1. 读取 `team/session-state/README.md` 和本人 `active.md`。
-2. 检索对应任务、分支和文件。缺少索引时用 `python team/session-state/index.py refresh` 重建。
+2. 检索对应任务、分支和文件。缺少索引时按[项目工作记忆](session-memory.md)选择当前身份支持的脚本并执行 `refresh`。
 3. 核验实际进度、目标和阻碍后继续工作。只将已确认的信息写入任务摘要。

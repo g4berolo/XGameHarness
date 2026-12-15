@@ -70,7 +70,7 @@ A 档是插件缓存，B / C 档是项目仓库里的真实文件。**C 档没�
 
 | # | 路径 | 来源 | 缺了会怎样 | 引入版本 |
 |---|---|---|---|---|
-| 1 | `.claude/team.json` | **由服务器／管理员下发，本地不生成、不问询**：单仓项目由管理员提交进本仓，拆了文档仓的用 `harness.py roster --from <docs-repo>` 取回（本地副本是缓存，会被覆盖）。不接服务器的项目才按 `project-template/.claude/team.json.template` 手写，`git_users` 与 `git_emails` 两个字段都要填 | `resolve-identity.sh` 映射不上 git 账号，全流程退化成 `unknown`，多人协作互相踩目录；`harness.py init/sync` 以 **exit 3** 打印 `NEEDS-ROSTER`（其余文件照常写完） | 初始；下发化 **1.3.0** |
+| 1 | `.claude/team.json` | **由服务器／管理员下发，本地不生成、不问询**：单仓项目由管理员提交进本仓，拆了文档仓的用 `harness.py roster --from <docs-repo>` 取回（本地副本是缓存，会被覆盖）。不接服务器的项目才按 `project-template/.claude/team.json.template` 手写，`git_users` 与 `git_emails` 两个字段都要填 | 工作室按当前项目登录名匹配成员键，独立使用按 Git 署名匹配。未确认时跳过个人记忆和日志。`harness.py init/sync` 以 **exit 3** 打印 `NEEDS-ROSTER`（其余文件照常写完） | 初始；下发化 **1.3.0** |
 | 2 | `.claude/settings.json` | `harness.py init/sync` 缺失时按已装 pack 写入（模板 `project-template/.claude/settings.json`，已存在不覆盖）；Claude 分支 `/project-init` 核对即可 | 插件市场订阅和 `enabledPlugins` 缺失，harness 在 Claude 侧整个不加载 —— 而 `.claude/rules/` 与 `.claude/team.json` 照样在，看起来像已接入 | 初始；脚本写入 **1.3.0** |
 | 3 | `.claude/harness-config.json` | `project-template/.claude/harness-config.json` | `suggest-subagent` 钩子无法读 `excludedAgents`；`syncedHarnessCommit` 水位丢失 | 初始 |
 | 4 | `.claude/rules/*.md` | `/sync-rules` | path-scoped 规则不注入 | 初始 |

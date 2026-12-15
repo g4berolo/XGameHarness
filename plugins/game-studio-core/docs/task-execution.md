@@ -11,6 +11,27 @@
 3. 保持筛选不变，逐页把 `nextOffset` 传给 `offset`，直到为 null。核对项目、`routeRevision`、`revision` 以及总数，跨页或跨期修订变化从首页重新读取。按 UUID 去重。按人筛选 `person` 同时含经办和审批，分别统计。用 `get` 按任务编号或 UUID 核对资料、版本和证据。
 4. 报告注明来源、范围、修订和读取时间。完整查询为空只表示该范围无记录，区分“没有进行中的 Sprint”和“进行中但没有任务”。离线、无权限、工具缺失、分页未完成或修订持续变化时，说明具体原因及已读范围，未核实项标“未知”。禁止用旧计划补成当前进度、报零或判定验收通过。
 
+### 子任务与任务关联
+
+先按开发者的选择区分评审草案和正式任务。草案里写明拟议的分工和依赖，保留已知任务编号，不提前建正式卡。已有任务可复用时优先挂接。旧计划里的依赖文字、相似标题和编号后缀只供核对，未经确认不批量建关系。
+
+- 一个成果由多人独立交付、最后还要整合验收时，整合用父任务，独立交付用子任务。每项有自己的经办人、验收条件、排期与证据。只分一层，一个子项只属于一个父任务。简单步骤写入原卡，纯签收只填验收人。
+- 任务 A 的交付是 B 验收的必要条件时，标明 A 是 B 的前置。多个后续可以共用 A。仅供互相参考的任务用普通关联。父子与前置关系不能形成循环，不能用手工阻塞字段 `blocked` 模拟这些关系。
+- 例如「岸线整合」包含独立交付的「岸线材质」，「水系接口」由另一组提供且是整合验收的前置，「湿地配色」仅作参考。材质指向整合的类型为 `child`，接口指向整合为 `depends`，配色与整合为 `related`。
+
+**读取**。先检查工具声明和返回的 `supportsTaskLinks`。关系不可用时说明未核实或待写入，避免创建无归属的替代任务。支持时 `list` 中有关联的卡带 `relations` 摘要，`passed / childCount` 表示全部子项通过进度，`waitingCount` 含未通过的子任务和前置，跨 Sprint 和筛选范围也计入。用 `get` 读取 `task.relations` 下的 `parent`、`children`、`before`、`after` 和 `related`，按 `waitReason` 说明具体缺项、下一位经办人或审批人。按任务 UUID 统计，子项汇总不另加任务数。
+
+**写入**。按下一节的修订与幂等规则操作。先读取双方，使用同一项目的任务 UUID。每次提交后核对两端的状态与关系，批次中途失败时保留已成功的回执。
+
+| 操作 | 放在 `payload` 的字段 |
+|---|---|
+| 初始化子任务 | `task.create` 用新任务字段和 `parentId` 一次创建待办子项。按实际要求明确 Sprint 和版本，父项的审批、证据和采纳不会自动继承。转自父项或同级任务的普通评论时将原评论 ID 填入 `sourceCommentId`。若 `get` 的原评论已有 `convertedTaskId`，按该 UUID 查找已建任务 |
+| 挂接已有任务 | `task.link` 带 `type`、`from`、`to`。子项 → 父项为 `child`，前置 → 后续为 `depends`，双向参考为 `related` |
+| 改挂或替换 | `task.reparent` 带子项 `taskId` 和新父项 `parentId`。替换前置用 `task.link` 带 `type: "depends"`、新前置 `from`、原后续 `to` 和原关系的 `replaceLinkId` |
+| 解除关系 | `task.unlink` 带 `get` 返回的关系 `linkId`，保留两项原任务和历史 |
+
+变更验收范围时核对开发者已授权的影响，尤其是解除关系或改挂。开工、评论和提交证据可独立进行。子任务和前置都通过后，父任务或后续任务仍须单独验收。已关闭、待复核、缺失的上游不能算作已通过。发现 `recheckRequired` 时请审批人或管理员在看板上复核，保留原验收证据。不能为通过验收而删除依赖、关闭任务、改派审批人或模拟人工复核。
+
 ### 写入与验收
 
 汇总筛选值仅供查询。写入前定位具体 Sprint，未排期按工具约定处理。目标不唯一时先问开发者。经办人负责推进，指定审批人负责验收，分配时核对当前项目成员的登录名。对已明确授权的操作使用宿主声明的写入工具，修改本地旧 Sprint Markdown 无法替代服务器写入。
@@ -18,7 +39,7 @@
 写入前读取当前对象及修订，按工具实际 schema 提交操作：
 
 - 顶层传入 `action`、本次操作的 UUID `operationId`、读取回执中的 `routeRevision` 与 `expectedRevision`，具体操作字段放在 `payload`。
-- 任务编号可用于 `get` 定位；任务写入的 `payload.id` 使用回执里的任务 UUID。编辑、移动、证据、确认、关闭或恢复按 schema 带上 `taskRevision`。例如 `task.update` 的 `payload` 是 `{id, taskRevision, patch}`，`patch` 仅列本次要改的字段。
+- 任务编号可用于 `get` 定位；按 `payload.id` 修改任务时使用回执里的任务 UUID。编辑、移动、证据、确认、关闭或恢复按 schema 带上 `taskRevision`。例如 `task.update` 的 `payload` 是 `{id, taskRevision, patch}`，`patch` 仅列本次要改的字段。
 - `task.move` 调整普通状态，不用于确认完成。经办人先更新关联和验收条件，再用 `task.addEvidence` 提交实际结果 `text` 和产物版本 `targetArtifactRevision`，进入待验收。
 - 指定审批人或已获授权的工作室管理员先用 `get` 核实 `task.evidence` 最后一项为当前 `taskRevision` 的 `submitted`。通过用 `task.confirm`，退回用 `task.reject`，两者均将该项的 `id` 填入 `evidenceId`，原样带上同一 `targetArtifactRevision`，以 `text` 记实际结论或退回理由。新证据即使沿用旧版号也须重审。缺少本次修订的证据时先补交，禁止复用旧验收结论。
 - Sprint 结束和版本发布分别使用 `sprint.close`、`version.publish`，保留未完成项处理和服务器校验。核对 `publications`，待发布不等于已推送。

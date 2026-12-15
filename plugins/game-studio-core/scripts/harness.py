@@ -13,11 +13,12 @@ import sys
 import tomllib
 from datetime import datetime, timezone
 
+from session_memory import IDENTITY_KEY, local_identity, studio_bound
+
 CORE = Path(__file__).resolve().parents[1]
 BEGIN = "<!-- XGameHarness:begin -->"
 END = "<!-- XGameHarness:end -->"
 PACKS = {"game-studio-core", "unreal-pack", "blender-pack"}
-IDENTITY_KEY = r"[a-z][a-z0-9_-]*"
 NEEDS_ROSTER = """NEEDS-ROSTER .claude/team.json
 名册由服务器／管理员下发，本地不自注册：拿当前机器的 git 配置替你登记，换一台机器就会解析成 unknown。
 按项目形态三选一取得：
@@ -90,15 +91,10 @@ def load_sources(root: Path, state: dict) -> dict:
 
 
 def identity(root: Path) -> str | None:
-    team = load_json(root / ".claude/team.json")
-    user, email = git(root, "config", "user.name"), git(root, "config", "user.email")
-    for field, value in (("git_users", user), ("git_emails", email)):
-        if not value:
-            continue
-        for key, entry in team.get("identities", {}).items():
-            if value in entry.get(field, []) and re.fullmatch(IDENTITY_KEY, key):
-                return key
-    return None
+    try:
+        return local_identity(root)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return None
 
 
 def agent_toml(source: Path, pack: str) -> str:
@@ -248,7 +244,7 @@ def sync(args) -> int:
             "项目已有 `CLAUDE.md` 的 Technology Stack 和 `docs/engine-reference/`。\n"
             "编辑前按 `.claude/rules/*.md` 的 `paths` 选择并读取相关规则；此目录是两个运行时\n"
             "共用的项目数据，不要求安装 Claude。规则正文按需加载，不全量灌入上下文。\n"
-            "跨会话工作按 `team/session-state/README.md` 查个人 active.md 和对应任务摘要，身份从 `.claude/team.json` 解析。\n"
+            "跨会话工作按 `team/session-state/README.md` 查个人 active.md 和对应任务摘要。XGS 工作室使用当前项目登录名匹配 `.claude/team.json`，独立使用时按 Git 署名匹配。身份未确认时跳过个人记忆。\n"
             "恢复时核验 Git 和实际文件，旧的计划不是当前事实。提交、推送按用户授权执行。\n"
             "已授权的日常修改直接完成并验证；仅在缺少必要信息或需要新增授权时询问。\n"
             "任务匹配时主动使用已安装的技能。遇到可独立验证的子问题，或需要独立复核时，委派给适合且可用的子代理。简单任务由主代理直接完成；主代理负责整合结果并验证。\n"
@@ -381,8 +377,10 @@ def doctor(root: Path) -> int:
             issues.append(f"INVALID {path.name}: {exc}")
     who = identity(root)
     if who is None:
-        issues.append("IDENTITY unresolved; ask the roster owner to add this git account "
-                      "to .claude/team.json (automatic writes disabled)")
+        issues.append("IDENTITY unresolved; check XGS login, project directory and .claude/team.json "
+                      "(automatic writes disabled)" if studio_bound() else
+                      "IDENTITY unresolved; ask the roster owner to check the Git mapping in "
+                      ".claude/team.json (automatic writes disabled)")
     if not list((root / ".claude/rules").glob("*.md")):
         issues.append("MISSING shared rules")
     print("\n".join(issues) if issues else f"Project contract OK; identity={who}")

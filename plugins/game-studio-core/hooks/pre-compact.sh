@@ -58,10 +58,10 @@ if [ "$WIP_FOUND" = false ]; then
 fi
 
 # --- Log compaction event ---
-SESSION_LOG_DIR=$(get_session_logs_dir "$IDENTITY")
-mkdir -p "$SESSION_LOG_DIR" 2>/dev/null
-echo "Context compaction occurred at $(date)." \
-    >> "$SESSION_LOG_DIR/compaction-log.txt" 2>/dev/null
+if SESSION_LOG_DIR=$(ensure_session_logs_dir "$IDENTITY"); then
+    echo "Context compaction occurred at $(date)." \
+        >> "$SESSION_LOG_DIR/compaction-log.txt" 2>/dev/null
+fi
 
 echo ""
 echo "## Recovery Instructions"

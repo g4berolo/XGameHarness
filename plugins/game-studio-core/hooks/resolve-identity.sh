@@ -32,65 +32,33 @@ resolve_identity() {
         return 1
     fi
 
-    local git_user git_email identity="" py
-
-    # Read the project's git config, not whatever repo the hook's CWD happens to be in.
-    git_user=$(git -C "$(_harness_project_root)" config user.name 2>/dev/null)
-    git_email=$(git -C "$(_harness_project_root)" config user.email 2>/dev/null)
-
-    # Exact matching only, same rule as scripts/harness.py identity(): git_users first,
-    # then git_emails. The former jq-less path grepped for the value near a JSON key and
-    # took the nearest key — it matched identity *keys*, roles and display names, so a
-    # git user called "developer" resolved to an unrelated teammate. Never guess here:
-    # a wrong identity writes into someone else's session-state.
-    if command -v jq >/dev/null 2>&1; then
-        if [ -n "$git_user" ]; then
-            identity=$(jq -r --arg u "$git_user" '
-                .identities | to_entries[] |
-                select(.value.git_users[]? == $u) |
-                .key' "$TEAM_CONFIG" 2>/dev/null | head -1)
+    local py resolver identity git_user git_email
+    # Both engines use the same resolver, even when the project index is older.
+    if py=$(_harness_python); then
+        resolver="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../scripts/session_memory.py"
+        if identity=$("$py" -X utf8 "$resolver" identity --project "$(_harness_project_root)"); then
+            echo "$identity"
+            return 0
         fi
-        if [ -z "$identity" ] && [ -n "$git_email" ]; then
-            identity=$(jq -r --arg e "$git_email" '
-                .identities | to_entries[] |
-                select(.value.git_emails[]? == $e) |
-                .key' "$TEAM_CONFIG" 2>/dev/null | head -1)
+    elif [ -z "${XGS_STUDIO_PROJECT+x}${XGS_STUDIO_LOGIN+x}" ] && command -v jq >/dev/null 2>&1; then
+        # Standalone legacy hooks without Python: only accept one exact match.
+        git_user=$(git -C "$(_harness_project_root)" config user.name 2>/dev/null)
+        git_email=$(git -C "$(_harness_project_root)" config user.email 2>/dev/null)
+        identity=$(jq -r --arg u "$git_user" --arg e "$git_email" '
+            def matches($field; $v):
+                [.identities | to_entries[] | select($v != "" and
+                    (.value[$field] | type == "array" and index($v) != null)) | .key];
+            matches("git_emails"; $e) as $emails | matches("git_users"; $u)
+            | if length == 0 then $emails else . end
+            | if length == 1 then .[0] else empty end' "$TEAM_CONFIG" 2>/dev/null)
+        if [[ "$identity" =~ ^[a-z][a-z0-9_-]*$ && "$identity" != unknown ]]; then
+            echo "$identity"
+            return 0
         fi
-    elif py=$(_harness_python); then
-        identity=$("$py" -X utf8 - "$TEAM_CONFIG" "$git_user" "$git_email" 2>/dev/null <<'PY'
-import json, sys
-path, user, email = sys.argv[1:4]
-with open(path, encoding="utf-8-sig") as handle:
-    members = json.load(handle).get("identities") or {}
-for field, value in (("git_users", user), ("git_emails", email)):
-    if not value:
-        continue
-    for key, entry in members.items():
-        if isinstance(entry, dict) and value in (entry.get(field) or []):
-            print(key)
-            sys.exit(0)
-PY
-)
-    else
-        echo "WARNING: neither jq nor Python is available; cannot read $TEAM_CONFIG." >&2
     fi
-
-    # Same key shape harness.py accepts. The key becomes a path component under team/.
-    if [ -n "$identity" ] && ! [[ "$identity" =~ ^[a-z][a-z0-9_-]*$ ]]; then
-        echo "WARNING: roster key '$identity' is not a valid identity key ([a-z][a-z0-9_-]*)." >&2
-        identity=""
-    fi
-
-    if [ -z "$identity" ]; then
-        echo "WARNING: Git user '$git_user' ($git_email) not found in $TEAM_CONFIG" >&2
-        echo "WARNING: Using fallback identity 'unknown'. Ask the roster owner to add this" >&2
-        echo "WARNING: git user.name and user.email, then pull; do not self-register locally." >&2
-        echo "unknown"
-        return 2
-    fi
-
-    echo "$identity"
-    return 0
+    echo "WARNING: Project identity unavailable. Check the login and roster. Skipping personal records." >&2
+    echo "unknown"
+    return 2
 }
 
 get_identity_role() {
@@ -132,4 +100,12 @@ get_session_state_file_rel() {
 get_session_logs_dir() {
     local identity="$1"
     echo "$(_harness_project_root)/team/session-logs/$identity"
+}
+
+ensure_session_logs_dir() {
+    local identity="$1"
+    [[ "$identity" =~ ^[a-z][a-z0-9_-]*$ && "$identity" != unknown ]] || return 1
+    # Git Bash mkdir -p may try to create ancestors outside the project.
+    (cd "$(_harness_project_root)" && mkdir -p "team/session-logs/$identity") || return 1
+    get_session_logs_dir "$identity"
 }

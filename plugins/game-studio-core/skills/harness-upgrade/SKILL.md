@@ -214,34 +214,14 @@ Production 了，问用户），History 首行填今天日期。并提醒模板�
 
 `.gitignore` 是唯一可以放心自动合并的：它是行集合，追加缺失行不会破坏已有内容。
 
-### 3c. 名册核对（查的是「解析得出来吗」，不是「文件在不在」）
+### 3c. 名册核对
 
-`.claude/team.json` 存在 ≠ 身份能解析。它记的是 git 账号，而 git 账号**换台机器就变**
-（同一个人可能是 `g4berolo` 和 `17717649805`）。文件在、内容也合法、却解析成 `unknown`
-是最常见的形态，而 3a/3b 那两档的「文件是否存在」判据永远发现不了。
+在目标项目运行当前插件的 `python <core-root>/scripts/session_memory.py identity --project <project-root>`，并用 `harness.py doctor` 验证安装结果。
 
-```bash
-git config user.name
-git config user.email
-```
-
-拿这两个值去比名册里每个 identity 的 `git_users` / `git_emails`（先比 name，再比 email；
-跑得动脚本时直接看 `harness.py doctor` 输出的 `identity=`）。
-
-- 解析得出 → 报出 identity key，OK
-- **解析不出 → 报缺陷，给出路，绝不编辑 `.claude/team.json`**：
-
-> 身份解析失败：本机 git 账号是 `<user.name>` / `<user.email>`，名册里没有。
-> 现在 session-state / session-logs / memo 全会写进 `team/*/unknown/`。
-> 名册归服务器／管理员，本地不自注册 —— 把这两个值给管理员加进名册，
-> 然后 `git pull`（或跑 `harness.py roster`）。
-
-**为什么这一步不许你顺手补一行**：本地补上，你这台机器好了，下次下发照样被覆盖，
-别人的机器仍然是坏的，而且「看起来修好了」会让真正的修复无限期推迟。
-
-另外核对一条**内容**要求：每个 identity 的 `git_emails` 非空（除非该项目把
-`.claude/team.json` 放进了 `.gitignore`）。只有 `git_users` 的名册是「下次换机器必断」，
-照样报进待办，由名册所有者去补。
+- XGS 工作室按当前项目登录名精确匹配 `.claude/team.json` 的成员键。此时 Git 姓名和邮箱只用于提交署名。名册没有登记邮箱也可以正常识别。
+- 独立使用按项目 Git 用户名、邮箱依次匹配 `git_users` 和 `git_emails`。
+- 解析成功后报告成员键。解析失败时跳过个人记忆，核对登录、项目路径和名册来源。不得自注册、写入 `unknown/` 或代入其他成员。需要更新名册时由管理员维护，随后拉取或使用 `harness.py roster`。
+- 旧项目的 `team/session-state/index.py` 如果未支持工作室身份，请在升级预览中列出。保留项目定制内容，确认前使用插件随附的脚本。
 
 ---
 
@@ -286,7 +266,7 @@ C 档处理完（含用户选择「保持现状」的项）后，把 `.claude/ha
 仍缺失：<清单，附后果>
 
 ### 身份解析
-identity=<key> / 未解析（本机 git 账号 <name>/<email> 不在名册，待名册所有者登记）
+identity=<key> / 未解析（说明对应的登录、项目或名册问题）
 
 ### 水位
 <旧 sha> → <新 sha>

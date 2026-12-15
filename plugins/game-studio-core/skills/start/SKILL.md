@@ -44,8 +44,8 @@ Check:
   not set up a stage SoT; report that and point at `/project-init` or `/gate-check`,
   both of which can create it from the harness template.
 - **计划进度** 按[统一读取步骤](../../docs/task-execution.md#统一读取步骤)只读查询 `xgs_project_board`。汇总全部进行中的 Sprint，分期显示进度、来源、修订与读取时间。里程碑查 `plan/milestones/`，仅文件型计划用本地 `plan/sprints/`。
-- **Session state?** Resolve identity from `git config user.name` via `.claude/team.json`
-  and follow `team/session-state/README.md` to search `team/session-state/{identity}/active.md` and open matching task summaries.
+- **个人工作记录** 按[项目工作记忆](../../docs/session-memory.md)核对身份。XGS 工作室按当前项目登录名或在线工具返回的同项目 `actor` 匹配 `.claude/team.json` 的键。独立使用时先查 Git 用户名，再查邮箱。未确认身份时跳过个人记录，不能猜测或代入 Git 提交者。
+  确认后查看 `team/session-state/{identity}/active.md` 和相关任务摘要。
 - **便条** 按 [team-memo](../team-memo/SKILL.md) 查询 `xgs_memo` 在线收件箱，另查旧便条。只给出最新发言人、标题和编号，按来源区分。收件箱或看板未能完整读取时说明具体原因，不能显示为零。
 
 Store findings internally for Step 2.

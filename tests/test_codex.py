@@ -21,6 +21,8 @@ SHELL_SPEC.loader.exec_module(hook_shell)
 
 class CodexIntegration(unittest.TestCase):
     def setUp(self):
+        # These are unrelated temporary projects, even when running tests inside XGS.
+        self.env = {k: v for k, v in os.environ.items() if k not in ("XGS_STUDIO_PROJECT", "XGS_STUDIO_LOGIN")}
         self.temp = tempfile.TemporaryDirectory(prefix="xgh space 中文 ")
         self.project = Path(self.temp.name)
         self.git("init", "-q")
@@ -35,7 +37,7 @@ class CodexIntegration(unittest.TestCase):
 
     def cli(self, *args, ok=True):
         proc = subprocess.run([sys.executable, str(CLI), *args, "--project", str(self.project)],
-                              capture_output=True, encoding="utf-8")
+                              env=self.env, capture_output=True, encoding="utf-8")
         if ok:
             self.assertEqual(proc.returncode, 0, proc.stderr)
         return proc
@@ -56,7 +58,7 @@ class CodexIntegration(unittest.TestCase):
     def hook(self, action, data=None):
         payload = {"cwd": str(self.project), "session_id": "thread-a", "model": "test"}
         payload.update(data or {})
-        env = dict(os.environ, PLUGIN_ROOT=str(CORE), PYTHONIOENCODING="utf-8")
+        env = dict(self.env, PLUGIN_ROOT=str(CORE), PYTHONIOENCODING="utf-8")
         return subprocess.run([sys.executable, str(HOOK), action], input=json.dumps(payload),
                               env=env, capture_output=True, encoding="utf-8")
 
@@ -327,6 +329,88 @@ class CodexIntegration(unittest.TestCase):
         self.assertFalse((self.project / "team").exists())
         self.assertFalse((self.project / ".codex/state").exists())
 
+    def studio_project(self):
+        self.init()
+        roster = self.project / ".claude/team.json"
+        doc = json.loads(roster.read_text(encoding="utf-8"))
+        doc["identities"]["guest"] = {"display_name": "来宾", "role": "artist"}
+        roster.write_text(json.dumps(doc), encoding="utf-8")
+        self.env.update(XGS_STUDIO_PROJECT=str(self.project), XGS_STUDIO_LOGIN="guest")
+        return self.project / "team/session-state"
+
+    def test_studio_overrides_other_git_author_in_codex_and_project_index(self):
+        folder = self.studio_project()
+        (folder / "tester").mkdir()
+        other = folder / "tester/active.md"
+        other.write_text("其他开发者的记录", encoding="utf-8")
+        self.assertIn("identity=guest", self.cli("doctor").stdout)
+        start = self.hook("start", {"cwd": str(folder)})
+        self.assertIn("identity=guest", start.stdout)
+        self.assertIn("session_memory.py", start.stdout)
+        self.assertNotIn("其他开发者", start.stdout)
+        self.assertEqual(self.hook("checkpoint").returncode, 0)
+        self.assertTrue((self.project / ".codex/state/sessions/guest").exists())
+        self.assertFalse((self.project / ".codex/state/sessions/tester").exists())
+        for binding in self.studio_paths():
+            self.env["XGS_STUDIO_PROJECT"] = binding
+            result = subprocess.run([sys.executable, str(folder / "index.py"), "refresh"],
+                                    cwd=self.project, env=self.env, check=True, capture_output=True, encoding="utf-8")
+            self.assertIn("team/session-state/guest/active.md", result.stdout)
+        self.assertEqual(other.read_text(encoding="utf-8"), "其他开发者的记录")
+        self.assertEqual(self.git("config", "user.name").stdout.strip(), b"Harness Tester")
+        del self.env["XGS_STUDIO_LOGIN"], self.env["XGS_STUDIO_PROJECT"]
+        self.assertIn("identity=tester", self.hook("start").stdout)
+
+    def studio_paths(self):
+        yield str(self.project)
+        if os.name == "nt":
+            yield self.project.as_posix()
+            yield "/" + self.project.drive[0].lower() + self.project.as_posix()[2:]
+
+    def test_studio_missing_or_wrong_binding_never_inherits_git_identity(self):
+        folder = self.studio_project()
+        for login, project in [("absent", self.project), ("-", self.project), ("guest", folder),
+                               ("guest", "."), ("guest", ""), ("", self.project), ("../tester", self.project)]:
+            with self.subTest(login=login, project=project):
+                self.env.update(XGS_STUDIO_LOGIN=login, XGS_STUDIO_PROJECT=str(project))
+                self.assertIn("identity=unresolved", self.hook("start").stdout)
+                self.assertEqual(self.hook("end").returncode, 0)
+                result = subprocess.run([sys.executable, str(folder / "index.py"), "refresh"],
+                                        cwd=self.project, env=self.env, capture_output=True, encoding="utf-8")
+                self.assertNotEqual(result.returncode, 0)
+        self.assertIn("IDENTITY unresolved", self.cli("doctor", ok=False).stdout)
+        self.assertFalse(list(folder.glob("*/active.md")))
+        self.assertFalse((self.project / ".codex/state/sessions").exists())
+
+    def test_studio_claude_skips_stale_project_script_and_wrong_author(self):
+        if not hook_shell.find_bash():
+            self.skipTest("Git Bash unavailable")
+        folder = self.studio_project()
+        for key in ("PLUGIN_ROOT", "CODEX_THREAD_ID"):
+            self.env.pop(key, None)
+        (folder / "index.py").write_text("raise ValueError('old project copy')", encoding="utf-8")
+        self.git("add", ".claude/team.json")
+        self.git("commit", "-qm", "wrong developer")
+        def claude(action):
+            return subprocess.run([sys.executable, str(HOOK), action], cwd=self.project, env=self.env, check=True,
+                                  input=json.dumps({"cwd": str(self.project), "session_id": "c2"}),
+                                  capture_output=True, encoding="utf-8", timeout=30).stdout
+        for binding in self.studio_paths():
+            self.env["XGS_STUDIO_PROJECT"] = binding
+            self.assertIn("Developer: guest", claude("start"))
+        claude("compact")
+        claude("end")
+        logs = self.project / "team/session-logs"
+        self.assertTrue((logs / "guest/compaction-log.txt").exists())
+        log = next((logs / "guest").glob("session-log-*.md")).read_text(encoding="utf-8")
+        self.assertNotIn("wrong developer", log)
+        self.env["XGS_STUDIO_LOGIN"] = "-"
+        self.assertIn("身份未确认", claude("start"))
+        claude("compact")
+        claude("end")
+        self.assertEqual([p.name for p in logs.iterdir()], ["guest"])
+        self.assertEqual([p.parent.name for p in folder.glob("*/active.md")], ["guest"])
+
     def test_commit_selection_matches_intended_files(self):
         self.init()
         a, b = self.project / "a.json", self.project / "另一个文件.md"
@@ -557,6 +641,11 @@ class CodexIntegration(unittest.TestCase):
         for value in ("alice", "developer", "Bobby"):
             self.assertEqual(resolve(value), "unknown", value)
         self.assertEqual(resolve("boss"), "unknown")  # same key rule as harness.py
+        roster = self.project / ".claude/team.json"
+        data = json.loads(roster.read_text(encoding="utf-8"))
+        data["identities"]["bob"]["git_users"] = ["Alice Dev"]
+        roster.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(resolve("Alice Dev", "alice@example.invalid"), "unknown")
 
     def test_roster_fetch_overwrites_cache_and_rejects_invalid_json(self):
         with tempfile.TemporaryDirectory(prefix="xgh docs ") as docs_dir:

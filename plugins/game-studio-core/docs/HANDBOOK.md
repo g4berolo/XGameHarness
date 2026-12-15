@@ -25,7 +25,7 @@
 | 从零想一个游戏点子 | `/brainstorm` | 引导式创意工作坊 → 产出 `design/gdd/game-concept.md`；深挖愿景可再 spawn `game-studio-core:creative-director` subagent |
 | 把游戏概念拆成系统清单 | `/map-systems` | 概念 → 系统依赖图 + 设计优先级 → `design/gdd/systems-index.md` |
 | 看项目现在到什么阶段、缺什么 | `/project-stage-detect` | 全仓库扫描 → 阶段判定 + 缺口清单 + 下一步建议 |
-| 排 sprint | `/sprint-plan` | 工作室项目通过看板工具查询和修改任务、人员、进度及验收，独立项目使用计划文件；复杂排期交给 `game-studio-core:producer` |
+| 排 sprint | `/sprint-plan` | 工作室项目通过看板工具管理子任务、前后置依赖、普通关联、人员、进度及验收，独立项目使用计划文件；复杂排期交给 `game-studio-core:producer` |
 | 估工作量 | `/estimate` | 复杂度 + 依赖 + 历史速度 → 带置信度的估算 |
 | 查范围蔓延(scope creep) | `/scope-check` | 现行范围 vs 原计划 diff，量化膨胀并给砍单建议 |
 | 里程碑复盘 / go-no-go | `/milestone-review` | 完成度 + 质量 + 风险 → go/no-go 建议 |
@@ -166,7 +166,7 @@
 
 | Hook | 时机 | 干什么 |
 |---|---|---|
-| session-start | session 开始 | 项目横幅 + 身份识别（team.json × git user）+ active.md 恢复提示 + 项目规则索引和必要约束。首次编辑前按路径核对规则，收件箱由 `/start` 按需查询 |
+| session-start | session 开始 | 项目横幅 + 身份识别（工作室按项目登录名，独立使用按 Git 署名）+ active.md 恢复提示 + 项目规则索引和必要约束。首次编辑前按路径核对规则，收件箱由 `/start` 按需查询 |
 | detect-gaps | session 开始 | 文档缺口快扫，提示跑 /project-stage-detect |
 | inject-language-reminder | 每条 prompt | 两端共用简短的中文表达提醒。写作和润色可参考 [natural-chinese](../skills/natural-chinese/SKILL.md) |
 | suggest-subagent | 每条 prompt | 关键词命中时提示可用 subagent（读项目 `.claude/harness-config.json` 的 excludedAgents 屏蔽不适用者；主代理按 R4 判断并委派） |
@@ -182,8 +182,8 @@
 1. 复制插件缓存里 `game-studio-core/project-template/` 的 4 个文件到项目根
    （`.claude/settings.json` / `.claude/harness-config.json` /
    `.gitignore`（已有则合并两行，不覆盖）/ `CLAUDE.md`）
-2. **手写 `.claude/team.json`**：模板是 `project-template/.claude/team.json.template`，
-   harness 里没有可直接用的 team.json。按 `git config user.name` / `user.email` 填出
+2. **核对 `.claude/team.json`**。模板见 `project-template/.claude/team.json.template`。
+   工作室项目应从管理员处获取名册，成员键匹配登录名。独立使用时按 `git config user.name` / `user.email` 填出
    第一条 identity（key 只能小写字母/数字/下划线，会成为 `team/*/<key>/` 目录名），
    删掉 `_template` / `_privacy` 说明字段。**公开仓库**建议 `git_emails: []`，
    只靠 `git_users` 匹配 —— 邮箱一旦进历史就删不掉

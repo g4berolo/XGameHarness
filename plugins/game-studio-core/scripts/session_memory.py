@@ -17,18 +17,46 @@ from urllib.parse import quote
 BEGIN = "<!-- XGameHarness:memory:begin -->"
 END = "<!-- XGameHarness:memory:end -->"
 GROUPS = ("进行中", "待确认", "受阻", "已完成", "待核对", "已归档", "已替代")
+IDENTITY_KEY = r"[a-z][a-z0-9_-]*"
+
+
+def studio_bound() -> bool:
+    # Incomplete or expired XGS sessions must never inherit another Git author's memory.
+    return "XGS_STUDIO_PROJECT" in os.environ or "XGS_STUDIO_LOGIN" in os.environ
+
+
+def studio_identity(root: Path, roster: dict) -> str:
+    login = os.environ.get("XGS_STUDIO_LOGIN", "")
+    project = os.environ.get("XGS_STUDIO_PROJECT", "")
+    if os.name == "nt" and re.match(r"^/[A-Za-z]/", project):
+        project = project[1] + ":" + project[2:]  # Git Bash /e/work → E:/work
+    binding = Path(project)
+    if not binding.is_absolute() or binding.resolve() != root.resolve():
+        raise ValueError("XGS 工作室身份与当前项目目录不匹配")
+    if not re.fullmatch(IDENTITY_KEY, login) or login == "unknown":
+        raise ValueError("请先确认 XGS 工作室登录账号")
+    if not isinstance(roster.get(login), dict):
+        raise ValueError("项目名册缺少当前 XGS 工作室账号，请核对 .claude/team.json")
+    return login
 
 
 def local_identity(root):
     roster = json.loads((root / ".claude/team.json").read_text("utf-8-sig"))["identities"]
+    if not isinstance(roster, dict):
+        raise ValueError("项目名册格式有误")
+    if studio_bound():
+        return studio_identity(root, roster)
     for field, setting in (("git_users", "user.name"), ("git_emails", "user.email")):
         value = subprocess.run(["git", "-C", str(root), "config", setting],
                                capture_output=True, encoding="utf-8", timeout=10).stdout.strip()
-        hits = [name for name, entry in roster.items() if value and value in entry.get(field, [])]
+        hits = [name for name, entry in roster.items() if value and isinstance(entry, dict)
+                and isinstance(entry.get(field), list) and value in entry[field]]
         if len(hits) > 1:
             raise ValueError("身份映射不唯一，请核对 .claude/team.json")
-        if hits:
+        if hits and hits[0] != "unknown" and re.fullmatch(IDENTITY_KEY, hits[0]):
             return hits[0]
+        if hits:
+            raise ValueError("项目身份键无效，请核对 .claude/team.json")
     raise ValueError("未找到当前 Git 身份的项目映射")
 
 
@@ -40,7 +68,7 @@ def checked(root, relative):
 
 
 def directories(root, who):
-    if not re.fullmatch(r"[a-z][a-z0-9_-]*", who) or who == "unknown":
+    if not re.fullmatch(IDENTITY_KEY, who) or who == "unknown":
         raise ValueError("无法确认记忆归属")
     return (checked(root, f"team/session-state/{who}"),
             checked(root, f".claude/state/memory/{who}"))
@@ -160,14 +188,16 @@ def search(root, who, terms, history=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["refresh", "search"])
+    parser.add_argument("action", choices=["identity", "refresh", "search"])
     parser.add_argument("terms", nargs="*")
     parser.add_argument("--project", type=Path, default=Path.cwd())
     parser.add_argument("--history", action="store_true")
     args = parser.parse_args()
     root = args.project.resolve()
     who = local_identity(root)
-    if args.action == "refresh":
+    if args.action == "identity":
+        print(who)
+    elif args.action == "refresh":
         refresh(root, who)
         print(f"team/session-state/{who}/active.md")
     else:

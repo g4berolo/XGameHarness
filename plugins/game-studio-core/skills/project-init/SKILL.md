@@ -64,22 +64,15 @@ UE 项目传当前启用的 `--unreal-root <unreal-pack-root>`；不要按缓存
 
 ### 2. 团队名册（`.claude/team.json` —— 拿到，不是生成）
 
-**名册归服务器／管理员所有，本地不自注册。** 身份注册表决定 `resolve-identity.sh`
-能否把 git 账号映射成 identity key；映射不上则全流程退化为 `unknown`（session-state /
-session-logs / memo 全部写进 `team/*/unknown/`，多人协作时互相踩）。
+**工作室名册由服务器或管理员维护。** 个人记忆和日志按成员键分开。无法核对身份时跳过个人记录，不创建 `unknown/` 目录。
 
-历史上这一步是「按当前机器的 git 配置现场生成一条」，那正是缺陷的形状：`user.name`
-换台机器就变（同一个人 `g4berolo` / `17717649805`），生成出来的名册看着成功，换机器
-立刻解析成 `unknown`。**所以不要再用 git 配置替用户注册。**
+**2.1 文件已存在**
 
-**2.1 文件已存在（接了工作室服务器的项目，git pull 就有）**
+用当前插件的 `python <core-root>/scripts/session_memory.py identity --project <project-root>` 核对成员键。
 
-读 `git config user.name` / `user.email`，与名册里的 `git_users` / `git_emails` 对一遍：
-
-- 对得上 → 报出 identity key，进第 3 步
-- **对不上 → 不要改这个文件**。告诉用户：把这台机器的 `user.name` 和 `user.email`
-  给管理员，加进名册后 `git pull`（或跑 `harness.py roster`）。这是**唯一**正确出路；
-  本地补一行会在下次下发时被覆盖，而且别人的机器仍然是坏的
+- XGS 工作室按当前项目登录名精确匹配 `.claude/team.json` 成员键。姓名和邮箱用于 Git 提交，不能替代登录名。
+- 独立使用按项目的 Git 用户名和邮箱依次匹配 `git_users` 和 `git_emails`。
+- 解析成功后报告成员键，进第 3 步。未确认时核对登录、项目路径和名册。成员缺失时由管理员更新，再拉取或跑 `harness.py roster`。不得根据当前机器的配置自注册。
 
 **2.2 文件不存在**
 

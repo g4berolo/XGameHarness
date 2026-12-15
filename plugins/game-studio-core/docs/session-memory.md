@@ -4,11 +4,13 @@ Claude 和 Codex 共用这份目录。只查当前开发者、当前项目和任
 
 ## 从哪里开始
 
-1. 在项目根目录用 Git 用户名、邮箱依次匹配 `.claude/team.json`。身份不明、有歧义时不创建或修改记忆，尤其不能写到 `unknown/`。
+1. 在 XGS 工作室，会话的 `XGS_STUDIO_PROJECT` 必须与项目根目录一致。用 `XGS_STUDIO_LOGIN` 精确匹配 `.claude/team.json` 中的成员键。登录失效、项目不符或名册缺项时跳过个人记忆，不能改用机器的 Git 署名。在线工具的同项目 `actor` 可供核对。此绑定只用于个人记录归属，线上操作仍由服务端鉴权。
+   独立使用时依次匹配项目的 Git 用户名和邮箱。身份未确认时不读写个人目录，尤其不能写到 `unknown/`。
 2. 续作、切换模型、压缩恢复或交接时，打开 `team/session-state/{identity}/active.md`，按任务编号、Sprint、标题、文件路径查找。不同 Sprint 可以并行，不默认续接第一条。
-3. 在项目根目录运行以下命令。搜索直接读 Markdown，多个关键词取交集。未安装脚本时按目录用文件搜索，先查退役清单，按需打开命中的摘要。无匹配时明确说明，不捏造进度。
+3. 在项目根目录运行以下命令。XGS 工作室优先使用 Hook 指出的插件脚本 `scripts/session_memory.py`。项目旧版 `index.py` 缺少 `XGS_STUDIO_LOGIN` 支持时不要运行它，避免误读其他成员的记录。搜索直接读 Markdown，多个关键词取交集。未安装脚本时按目录用文件搜索，先查退役清单，按需打开命中的摘要。无匹配时明确说明，不捏造进度。
 
 ```sh
+python team/session-state/index.py identity
 python team/session-state/index.py search 任务编号
 python team/session-state/index.py search 相机 缩放
 python team/session-state/index.py search 相机 --history

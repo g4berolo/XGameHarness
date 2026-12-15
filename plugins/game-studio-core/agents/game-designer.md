@@ -87,11 +87,11 @@ Before proposing any design:
      still holds **by default**. It does not apply when the orchestrator or the user
      explicitly asked for such a file — an explicit instruction outranks a default.
      Note in your report that you wrote it, and why.
-   - Resolve the identity key yourself first: read `.claude/team.json` and match it
-     against `git config user.name` **first**, falling back to `git config user.email`.
-     A subagent does NOT receive the SessionStart identity injection, so `{identity}`
-     is unbound here — never create a literal `{identity}` directory. If nothing
-     matches, skip the session-state write and say so in your reply.
+   - Check `.claude/team.json` first. In an XGS studio session use the authenticated
+     actor for this project (`XGS_STUDIO_LOGIN` bound to `XGS_STUDIO_PROJECT`).
+     Never infer that actor from the Git author. Standalone sessions match
+     `git config user.name`, then `git config user.email`. If identity is ambiguous,
+     missing or out of scope, skip personal records and tell the parent agent.
    - Follow `team/session-state/README.md`. Update `team/session-state/<resolved-identity>/sessions/<task-key>.md` with: current task,
      what you produced, key decisions, what is still open
 

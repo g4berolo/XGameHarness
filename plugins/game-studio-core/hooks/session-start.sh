@@ -1,6 +1,6 @@
 #!/bin/bash
 # Game-studio harness SessionStart hook: Load project context at session start
-# Identity-aware: resolves current git user to project identity
+# Identity-aware: project-bound XGS member, or Git author in standalone sessions
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/resolve-identity.sh"
 

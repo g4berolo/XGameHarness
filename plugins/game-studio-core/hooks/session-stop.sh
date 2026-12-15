@@ -6,12 +6,11 @@
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/resolve-identity.sh"
 
-IDENTITY=$(resolve_identity)
+IDENTITY=$(resolve_identity) || exit 0
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 
 # Per-developer log directory
-SESSION_LOG_DIR=$(get_session_logs_dir "$IDENTITY")
-mkdir -p "$SESSION_LOG_DIR" 2>/dev/null
+SESSION_LOG_DIR=$(ensure_session_logs_dir "$IDENTITY") || exit 0
 
 # Monthly-rotated log file (see .claude/docs/directory-structure.md § session-logs)
 LOG_FILE="$SESSION_LOG_DIR/session-log-$(date +%Y-%m).md"
@@ -21,6 +20,11 @@ LOG_FILE="$SESSION_LOG_DIR/session-log-$(date +%Y-%m).md"
 # An EMPTY --author= matches every author, which is the opposite of the intent --
 # so skip the commit section entirely when git has no user.name configured.
 GIT_AUTHOR_NAME=$(git config user.name 2>/dev/null)
+if [ -n "${XGS_STUDIO_PROJECT+x}${XGS_STUDIO_LOGIN+x}" ]; then
+    # Never attribute another developer's commits to the signed-in member.
+    AUTHOR_IDENTITY=$(unset XGS_STUDIO_PROJECT XGS_STUDIO_LOGIN; resolve_identity 2>/dev/null)
+    if [ "$AUTHOR_IDENTITY" != "$IDENTITY" ]; then GIT_AUTHOR_NAME=""; fi
+fi
 if [ -n "$GIT_AUTHOR_NAME" ]; then
     RECENT_COMMITS=$(git log --oneline --since="8 hours ago" --author="$GIT_AUTHOR_NAME" 2>/dev/null)
 else
