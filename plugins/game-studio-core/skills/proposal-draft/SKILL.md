@@ -8,6 +8,8 @@ description: "起草GDD、系统设计或Sprint方案，确认评审草案或直
 
 # 候选方案起草
 
+收尾时按[交付检查](../../docs/design-delivery.md#交付前核对文件和回执)核对本次直接写入的文件。送审只报候选编号与版本，正式发布另查推送回执。
+
 起草中文方案时按需参考 [natural-chinese](../natural-chinese/SKILL.md)。保留设计者原话，分清已确定的规则、待讨论的建议和未决问题。
 
 参数：主题，分类 gdd / systems / sprint。
