@@ -6,6 +6,8 @@
 > 通用流程文档（agent-process-rules / context-management / team-memo-protocol /
 > rules-mechanism）见插件 docs/ 目录，需要时按需 Read。
 
+涉及文件交付时，先用 `game-studio-core:task-finish` 登记，结束时预览清单。一次性输出放本次专属临时目录。记忆和杂项单独询问，未经授权不提交、不推送、不清理。
+
 ## Technology Stack
 
 - **Engine**: <engine + version>（UE 项目跑 `/setup-engine` 生成 engine-reference）

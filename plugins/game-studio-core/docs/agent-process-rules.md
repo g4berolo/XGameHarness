@@ -1,5 +1,7 @@
 # Agent Process Rules
 
+涉及文件交付时，写入前先按[任务收尾](../skills/task-finish/SKILL.md)登记范围，完成时核对成品、过程文件、记忆和待定项。
+
 > **Codex / Claude 共用说明（1.2.0）**：Codex 先读 [运行时约定](codex-runtime.md)。
 > 下文 Claude 的 Skill/Agent 工具、`/命令`、缓存与 settings 安装步骤仅适用 Claude；
 > Codex 的调用、项目级 agents、hook 信任和任务记忆按运行时约定执行。`.claude/team.json`

@@ -152,6 +152,7 @@
 | **已接入的项目追上 harness 新版本** | `/harness-upgrade` | 三档一起查：① 插件本体是否过期（**不保证自动更新**，给出更新命令）② 按 `docs/project-contract.md` 查缺项目侧必需文件（如后来新增的 `plan/stage.md`）③ 转调 `/sync-rules` 同步规则。完成后写回 `syncedHarnessCommit` 水位 |
 | 把 pack 的 rules 同步进项目 | `/sync-rules` | managed-by 标记文件跟随插件更新；定制过的不覆盖（见 § 4）。**只动 `.claude/rules/`**，其他项目文件归 `/harness-upgrade` 管 |
 | 整理 XGS 知识库、分类、查重或同步 | `/knowledge-curate` | 确认目标库权限，先核对同步差异 |
+| 开工登记、核对本次成品、提交推送与回收 | `/task-finish` | 在写文件前记录基线，完成时核对清单，记忆与试验资料另行确认 |
 | 保存、恢复任务摘要和验证记录 | `/session-checkpoint` | 从个人索引定位任务，核实后继续 |
 | **看项目现在什么状态 / 今天干啥** | `/start` | 阶段、当前看板、收件箱与任务分流 |
 | 查这本手册 | `/handbook <关键词>` | agent 检索本文件作答 |

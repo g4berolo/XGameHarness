@@ -5,6 +5,12 @@ description: "Unreal Engine 专家入口：C++、Blueprint、GAS、UMG、复制�
 
 # Unreal 工作流
 
+涉及资源交付时，在写入前用 Core 的 task-finish 登记路径。材质预览优先不落盘。需要试验关卡时放在个人 Developers 下独立的 XGH_Tasks 执行号目录，禁止清空 Developers 或 Tests。
+
+在有授权的 UE 编辑器 Python 环境中，可用 `runpy.run_path(插件内脚本的绝对路径)["audit"](["/Game/Art/MI_Snow"])` 调用[只读依赖检查](../../scripts/task_asset_audit.py)。按实际包名替换示例，查看 depends、usedBy 和 risks。遇到缺失、重定向、脏包或试验区引用时先核对。还要检查配置、数据表、动态路径、外部 Actor、源件、旧版烘焙脚本、评审链接和加载复测。检查器只覆盖注册表可见的内容。
+
+确认必要输入和包齐全后才能标记已核对。测试关卡和 UE 包的清理要单独取得授权，确认不在使用且没有保留需求，通过编辑器处理并复查，禁止直接删文件或调用强制删除。
+
 插件根目录为本 SKILL.md 向上两级。先读取项目引擎版本和实际代码，再按任务读取
 本插件 `agents/` 内对应角色说明及 `rules/` 内适用规则，不一次读全。
 

@@ -244,6 +244,7 @@ def sync(args) -> int:
             "项目已有 `CLAUDE.md` 的 Technology Stack 和 `docs/engine-reference/`。\n"
             "编辑前按 `.claude/rules/*.md` 的 `paths` 选择并读取相关规则；此目录是两个运行时\n"
             "共用的项目数据，不要求安装 Claude。规则正文按需加载，不全量灌入上下文。\n"
+            "涉及文件交付时，先用 game-studio-core:task-finish 开工登记，写完预览清单。记忆和杂项单独询问，未经授权不提交、不推送、不清理。\n"
             "跨会话工作按 `team/session-state/README.md` 查个人 active.md 和对应任务摘要。XGS 工作室使用当前项目登录名匹配 `.claude/team.json`，独立使用时按 Git 署名匹配。身份未确认时跳过个人记忆。\n"
             "恢复时核验 Git 和实际文件，旧的计划不是当前事实。提交、推送按用户授权执行。\n"
             "已授权的日常修改直接完成并验证；仅在缺少必要信息或需要新增授权时询问。\n"
