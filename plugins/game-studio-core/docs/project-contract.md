@@ -82,7 +82,7 @@ A 档是插件缓存，B / C 档是项目仓库里的真实文件。**C 档没�
 | 10 | `docs/architecture/` | 目录 | ADR 无处落盘 | 初始 |
 | 11 | `team/session-state/{identity}/` | 目录 | 会话状态恢复失效 | 初始 |
 | 12 | `team/session-logs/{identity}/` | 目录 | `session-stop` / `pre-compact` 钩子无处写 | 初始 |
-| 13 | `team/memo/{identity}/open/` 与 `closed/` | 目录（**必须两层**） | `/start` 扫不到任何 memo。平铺一层 `team/memo/` 不符合契约 | 初始 |
+| 13 | `team/memo/{identity}/open/` 与 `closed/` | 目录（**必须两层**） | 影响旧文件便条及归档路径。XGS 在线收件箱由 `/start` 通过 `xgs_memo` 查询 | 初始 |
 
 ### 可选项（按项目类型）
 
@@ -90,7 +90,7 @@ A 档是插件缓存，B / C 档是项目仓库里的真实文件。**C 档没�
 |---|---|---|
 | `docs/engine-reference/unreal/` | UE 项目 | `/setup-engine` |
 | `.claude/docs/technical-preferences.md` | 定过技术偏好的项目 | `docs/templates/technical-preferences.md`，`/setup-engine` 首建 |
-| `team/memo/harness/{open,closed}/` | 把本项目当 harness 试验田时 | 目录。用来收「harness 该改什么」的反馈，`/start` 会自动浮出 |
+| `team/memo/harness/{open,closed}/` | 把本项目当 harness 试验田时 | 目录。用来收「harness 该改什么」的反馈，`/start` 只检查已确认身份的收件箱 |
 
 ---
 

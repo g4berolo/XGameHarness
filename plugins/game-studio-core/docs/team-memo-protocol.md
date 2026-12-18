@@ -121,7 +121,7 @@ related: ADR-0005, design/gdd/layered-scene-switching.md
 
 ### 接收
 
-1. Recipient 启动 session → `/start` 自动扫 `team/memo/{recipient}/open/` 并 dashboard 显示 `📬 待处理 memo (N 条)` + 首行预览
+1. 收件人运行 `/start` 时，核对身份后检查 `team/memo/{recipient}/open/` 中的文件便条。
 2. Recipient 决定本 session 是否处理；不处理则保留 open，下次再 surface
 3. Recipient 处理完 → `git mv team/memo/{recipient}/open/{file}.md team/memo/{recipient}/closed/{file}.md` + commit "close memo: {topic}"
 
@@ -156,11 +156,9 @@ git log -- team/memo/                # 文件便条及实时便条的最终归�
 
 详 `${CLAUDE_PLUGIN_ROOT}/skills/start/SKILL.md`（随插件分发）。
 
-在 XGS 中同时用 `xgs_memo` 查看当前登录人的在线收件箱；仅本地文件可用时，注明当前显示的是文件便条。文件扫描步骤：
+在 XGS 内或通过外部 XGS MCP，按当前项目和登录人用 `xgs_memo` 分页查询在线收件箱。摘要显示最新发言人、标题和编号。查询失败或未读完时说明范围，不能据此断定收件箱为空。
 
-- 步骤 1（silent detect）glob `team/memo/{identity}/open/*.md`（忽略 `.gitkeep`）列出
-- 步骤 2（dashboard）若 N > 0 → 加段 `📬 待处理 memo (N 条)` + 每条 `from` + 一行标题预览
-- 用户可选 "处理 memo" 路由直接开始处理
+旧文件便条优先用 `legacyList` 查看。独立文件协作按已确认的成员键检查 `team/memo/{identity}/open/*.md`。区分来源，同一份文件只计一次。用户选定便条后再读取详情。
 
 ## 修订
 
