@@ -23,7 +23,7 @@ description: "开工、恢复项目上下文或查看今天该做什么时使用
 2. 用 `list` 加 `person` 传当前登录名，去掉 Sprint 筛选，找出跨期和未排期的个人事项。若已取全项目未关闭任务，可直接分组。`owner` 是经办人，`reviewer` 是审批人，仅为创建者 `reporter` 不算指派。双重角色同一张卡只列一次。
 3. 每组保持筛选，将 `nextOffset` 传给下一页的 `offset` 直至 null，按 UUID 去重。逐组核对总数，跨组核对 `projectId`、`actor`、`routeRevision` 和 `revision`。修订变化时从头重读一次。仍不一致或分页停滞时只报已核实范围。
 4. 优先提示我的返工（`reviewRejected`）、依赖未满足（`relations.waitingCount` 大于零）、逾期、进行中和待办。按项目 `timeZone` 判断未完成任务的 `plannedEnd` 是否早于今天。空日期不算逾期。`recheckRequired` 单列需复核。仅对重点卡用 `get` 核实阻塞、优先级或证据。
-5. 对状态为 `review` 的个人卡片，用 `get` 核对最新一条 `evidence` 的 `id` 非空、`verdict` 为 `submitted` 且 `taskRevision` 与任务当前修订相同。满足条件且由我审批才列“待我验收”，由他人审批列“等对方验收”。未指定审批人、证据缺失或过期就注明，详情未读标为待核实。
+5. 对状态为 `review` 的个人卡片，按审批人列入“待我验收”或“等对方验收”。未指定审批人时单列。没有证据也列入待验收，核对详情时以当前修订为准，不引用历史提交代替本次交付。
 
 ### 协作与上次进度
 

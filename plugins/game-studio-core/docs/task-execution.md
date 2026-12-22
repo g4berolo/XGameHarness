@@ -42,8 +42,9 @@
 
 - 顶层传入 `action`、本次操作的 UUID `operationId`、读取回执中的 `routeRevision` 与 `expectedRevision`，具体操作字段放在 `payload`。
 - 任务编号可用于 `get` 定位；按 `payload.id` 修改任务时使用回执里的任务 UUID。编辑、移动、证据、确认、关闭或恢复按 schema 带上 `taskRevision`。例如 `task.update` 的 `payload` 是 `{id, taskRevision, patch}`，`patch` 仅列本次要改的字段。
-- `task.move` 调整普通状态，不用于确认完成。经办人先更新关联和验收条件，再用 `task.addEvidence` 提交实际结果 `text` 和产物版本 `targetArtifactRevision`，进入待验收。
-- 指定审批人或已获授权的工作室管理员先用 `get` 核实 `task.evidence` 最后一项为当前 `taskRevision` 的 `submitted`。通过用 `task.confirm`，退回用 `task.reject`，两者均将该项的 `id` 填入 `evidenceId`，原样带上同一 `targetArtifactRevision`，以 `text` 记实际结论或退回理由。新证据即使沿用旧版号也须重审。缺少本次修订的证据时先补交，禁止复用旧验收结论。
+- 经办人用 `task.move` 转为待验收（`review`），也可用 `task.addEvidence` 提交验收。结果 `text` 和版本号 `targetArtifactRevision` 都可留空。已在待验收的任务无需补交证据。
+- 指定审批人或已获授权的工作室管理员先用 `get` 核对当前任务和验收条件。最后一条 `task.evidence` 是当前 `taskRevision` 的 `submitted` 时，将该项的 `id` 填入 `evidenceId`，沿用已有版本号。否则传 `evidenceId: null`，不引用旧交付。若工具尚不支持空值，说明版本限制，不编造证据。
+- 受托确认通过时直接调用一次 `task.confirm`，版本号和评论可留空。退回用 `task.reject`，在 `text` 写明返修原因。任务或提交变化后要重新核对。不得把空白字段当作通过依据，不替用户给出未授权的结论。
 - Sprint 结束和版本发布分别使用 `sprint.close`、`version.publish`，保留未完成项处理和服务器校验。核对 `publications`，待发布不等于已推送。
 
 多人修改冲突时回读并核对差异，不静默换成最新修订重放旧意图。取得服务器成功回执后才能报告“已修改”，附任务编号与修改结果。超时表示结果待核对；同一意图重试复用操作编号和原请求，不能换编号重复创建任务或证据。

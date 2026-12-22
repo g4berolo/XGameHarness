@@ -60,7 +60,10 @@ class SkillConsistency(unittest.TestCase):
         for token in ("task.addEvidence", "task.confirm", "task.reject", "submitted",
                       "evidenceId", "taskRevision", "targetArtifactRevision"):
             self.assertIn(token, contract)
-        self.assertIn("evidenceId", read(CORE / "docs/design-delivery.md"))
+        self.assertIn("evidenceId: null", read(CORE / "docs/design-delivery.md"))
+        self.assertIn("evidenceId: null", contract)
+        self.assertIn("无需补交证据", contract)
+        self.assertIn("没有证据也列入待验收", skill("start"))
 
     def test_sprint_relationships_use_one_shared_board_contract(self):
         for name in ("sprint-plan", "proposal-draft", "proposal-review"):
