@@ -127,6 +127,9 @@ When this skill is invoked:
    - Are dependencies bidirectional (does the other system know about this one)?
 
 6. **Check for implementability**:
+   - 玩法或界面按项目 `.claude/rules/feature-scope.md` 自审，缺失时用[插件自审规则](../../rules/feature-scope.md)。
+     玩家在确认前能预判结果和损失吗？换一个时点、对象或容量，结果是否仍可判定？
+     指出会导致不同结果的规则缺口。仅评文档时，无需补类图、字段表或实机截图来证明规则成立。
    - Are the rules precise enough for a programmer to implement without guessing?
    - Are there any "hand-wave" sections where details are missing?
    - Are performance implications considered?

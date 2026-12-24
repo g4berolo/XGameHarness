@@ -32,10 +32,8 @@ UE 项目传当前启用的 `--unreal-root <unreal-pack-root>`；不要按缓存
 
 # /sync-rules — pack rules 同步到项目
 
-path-scoped rules 必须存放在项目 `.claude/rules/` 才能被注入 hook 读取，且 `paths:`
-glob 需按项目目录结构定制（例：RichLethe 把 test-standards 的 path 从 `tests/**`
-改为 `client/Source/clientTests/**`）。因此 rules 以「pack 分发源 + 项目实例」双层
-管理，本 skill 负责两层间同步。
+将规则同步到项目 `.claude/rules/`。有 `paths` 的规则按项目目录匹配。无 `paths` 的 `gameplay-intent.md` 是简短的常驻自审要点，也要复制，无需补路径或标为占位。旧项目缺少玩法规则时，已启用的 Hook 可临时提供插件版本。
+只同步规则不更新 `AGENTS.md` 或 Codex 专家。需要在未启用 Hook 时也能读到自审要点，按 `harness-upgrade` 的 Codex 分支预览完整 `sync`，保留定制入口。
 
 ## 同步协议
 

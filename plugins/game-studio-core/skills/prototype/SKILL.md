@@ -24,6 +24,8 @@ When this skill is invoked:
 3. **Create a prototype plan**: Define in 3-5 bullet points what the minimum
    viable prototype looks like. What is the core question? What is the absolute
    minimum code needed to answer it? What can be skipped?
+   玩法或界面原型先读项目 `.claude/rules/feature-scope.md`，缺失时用[插件自审规则](../../rules/feature-scope.md)。
+   在原计划中写清玩家的决定和预期变化。优先用已有数据验证，列出哪种情况才需要增加状态或控件。
 
 4. **Create the prototype directory**: `prototypes/[concept-name]/` where
    `[concept-name]` is a short, kebab-case identifier derived from the concept.
@@ -38,12 +40,13 @@ When this skill is invoked:
    Standards are intentionally relaxed:
    - Hardcode values freely
    - Use placeholder assets
-   - Skip error handling
+   - Skip error handling unrelated to the hypothesis. Simulate relevant failure paths.
    - Use the simplest approach that works
    - Copy code rather than importing from production
 
 6. **Test the concept**: Run the prototype. Observe behavior. Collect any
    measurable data (frame times, interaction counts, feel assessments).
+   对照方案用相同起始数据，至少检查正常情况和一个能区分方案的边界。涉及交互时实测取消和确认，注明模拟了哪些环节。
 
 7. **Generate the Prototype Report** and save it to
    `prototypes/[concept-name]/REPORT.md`:

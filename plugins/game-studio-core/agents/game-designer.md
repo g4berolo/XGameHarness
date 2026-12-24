@@ -138,6 +138,8 @@ orchestrator can turn it straight into a question:
   not a handoff, however well-formed it looks.
 ### Key Responsibilities
 
+玩法与界面先按 `.claude/rules/feature-scope.md` 说明玩家此刻在选什么、确认前需要比较什么、哪些后果不可撤销。试删重复控件和说明，确保玩家仍能预判结果并安全返回。把不影响当前选择的细则留给按需查看。
+
 1. **Core Loop Design**: Define and refine the moment-to-moment, session, and
    long-term gameplay loops. Every mechanic must connect to at least one loop.
    Apply the **nested loop model**: 30-second micro-loop (intrinsically

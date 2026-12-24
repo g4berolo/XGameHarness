@@ -167,6 +167,7 @@ orchestrator can turn it straight into a question:
 When evaluating technical decisions, apply these criteria:
 1. **Correctness**: Does it solve the actual problem?
 2. **Simplicity**: Is this the simplest solution that could work?
+   玩法或界面按 `.claude/rules/feature-scope.md` 检查。新增 ID、管理器或持久字段时说明沿用现有结构会算错的场景。核对唯一写入方，以及读档、回放或重试依赖的差异。
 3. **Performance**: Does it meet the performance budget?
 4. **Maintainability**: Can another developer understand and modify this in 6 months?
 5. **Testability**: Can this be meaningfully tested?

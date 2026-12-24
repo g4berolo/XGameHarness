@@ -14,6 +14,9 @@ description: "Unreal Engine 专家入口：C++、Blueprint、GAS、UMG、复制�
 插件根目录为本 SKILL.md 向上两级。先读取项目引擎版本和实际代码，再按任务读取
 本插件 `agents/` 内对应角色说明及 `rules/` 内适用规则，不一次读全。
 
+玩法和界面任务另查当前工作树的 `.claude/rules/feature-scope.md`，尚未同步时可读已启用的 game-studio-core 中的 `rules/feature-scope.md`。
+先核对谁维护生效状态、玩家操作前能看到什么，再决定是否需要新增 UObject、子系统或控件。独立模拟层沿用自身数据接口。委派时带上同一范围与边界例子。
+
 编写或评审 UE C++ 前，读取项目里的 `.claude/rules/ue-cpp-readability.md`。
 尚未同步该文件时使用[插件内的 C++ 排版规则](../../rules/ue-cpp-readability.md)，并遵循项目已有的格式配置。
 

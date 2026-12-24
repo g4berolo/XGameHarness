@@ -23,32 +23,36 @@ When this skill is invoked:
 
 3. **Identify the system category** (engine, gameplay, AI, networking, UI, tools)
    and apply category-specific standards.
+   玩法、原型和界面按项目 `.claude/rules/feature-scope.md` 核对，缺失时用[插件自审规则](../../rules/feature-scope.md)。
+   查新增状态的必要性，也查合并后会丢失的差异。用具体输入、预期和实际后果说明问题。
+   核对确认前的风险提示、取消与重复提交。缺少运行证据时注明未验证，勿把推断当实测。
 
 4. **Evaluate against coding standards**:
    - [ ] Public methods and classes have doc comments
-   - [ ] Cyclomatic complexity under 10 per method
+   - [ ] At cyclomatic complexity 10 or above, check for missing cases and tangled responsibilities
    - [ ] Each method has a clear responsibility. Beyond roughly 40 lines of logic, check whether
          the steps belong together. Cite the specific responsibilities if a split would help.
    - [ ] Changed code makes independent operations and control flow easy to follow. For UE C++,
          check short branches, intermediate names, and the layout of reflection macros against
          the applicable rule. Flag compressed statements even in short methods.
-   - [ ] Dependencies are injected (no static singletons for game state)
-   - [ ] Configuration values loaded from data files
-   - [ ] Systems expose interfaces (not concrete class dependencies)
+   - [ ] State ownership and dependency lifetimes are explicit. Flag hidden global
+         state when it breaks isolation between worlds, players or tests.
+   - [ ] Tunable values follow the project's configuration conventions
 
 5. **Check architectural compliance**:
    - [ ] Correct dependency direction (engine <- gameplay, not reverse)
    - [ ] No circular dependencies between modules
-   - [ ] Proper layer separation (UI does not own game state)
-   - [ ] Events/signals used for cross-system communication
+   - [ ] UI drafts and derived displays cannot drift into a second writable game state
+   - [ ] Cross-system updates have clear ordering and happen once
    - [ ] Consistent with established patterns in the codebase
 
-6. **Check SOLID compliance**:
+6. **Check design against current requirements**:
    - [ ] Single Responsibility: Each class has one reason to change
-   - [ ] Open/Closed: Extendable without modification
+   - [ ] Existing variation points cover the variants actually required
    - [ ] Liskov Substitution: Subtypes substitutable for base types
    - [ ] Interface Segregation: No fat interfaces
-   - [ ] Dependency Inversion: Depends on abstractions, not concretions
+   - [ ] Recommend new abstractions only for a concrete boundary, substitution,
+         test need or project requirement. Name the failing case or requirement.
 
 7. **Check for common game development issues**:
    - [ ] Frame-rate independence (delta time usage)
@@ -68,8 +72,8 @@ When this skill is invoked:
 ### Architecture: [CLEAN / MINOR ISSUES / VIOLATIONS FOUND]
 [List specific architectural concerns]
 
-### SOLID: [COMPLIANT / ISSUES FOUND]
-[List specific violations]
+### SOLID: [COMPLIANT / ISSUES FOUND / NOT APPLICABLE]
+[Identify the current requirement affected by each issue]
 
 ### Game-Specific Concerns
 [List game development specific issues]

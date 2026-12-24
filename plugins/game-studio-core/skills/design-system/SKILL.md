@@ -41,6 +41,9 @@ primary advantage over ad-hoc design — it arrives informed.
 
 ### 2a: Required Reads
 
+- 玩法和界面设计先查项目 `.claude/rules/feature-scope.md`，缺失时用[插件自审规则](../../rules/feature-scope.md)。
+  把玩家的决定、可观察结果和边界例子写进已有规则与验收项。区分必须保留的差异和实现举例，避免把 GDD 的每个名词都指定为对象或控件。
+
 - **Game concept**: Read `design/gdd/game-concept.md` — fail if missing:
   > "No game concept found. Run `/brainstorm` first."
 - **Systems index**: Read `design/gdd/systems-index.md` — fail if missing:
@@ -752,9 +755,9 @@ For **Visual/Audio**: There is no art or audio agent in this harness (see the §
 routing table). Ask the user directly for any detail you need. A brief note usually
 suffices at the GDD stage.
 
-For **UI Requirements**: There is no UX agent either — gather requirements from the
-user. On a UE project, `unreal-pack:ue-umg-specialist` can advise on UMG/CommonUI
-feasibility once the requirements exist.
+For **UI Requirements**: Describe the player's choice, what must be visible
+before confirmation, and what cancellation does. Use `game-studio-core:game-designer`
+for interaction flow and `unreal-pack:ue-umg-specialist` for UE feasibility as needed.
 
 For **Open Questions**: Capture anything that came up during design that wasn't
 fully resolved. Each question should have an owner and target resolution date.
@@ -773,7 +776,8 @@ the source of truth).
 **Both rigor levels**:
 - No `[To be designed]` placeholders remain
 - The `Rigor` field in the header matches what was actually written
-- Acceptance criteria are testable
+- Acceptance criteria are testable. Include a distinguishing edge case where
+  different interpretations would change the outcome.
 - No implementation detail leaked in (class names, node wiring, number tables) —
   see the filter at the top of § 4
 - `## 设计前提` still matches what the user confirmed in 2f. **If the document
@@ -896,7 +900,7 @@ an agent name.
 | Economy, loot, crafting | `game-studio-core:economy-designer` | `game-studio-core:systems-designer` (curves), `game-studio-core:game-designer` (loops) |
 | Progression, XP, skills | `game-studio-core:game-designer` | `game-studio-core:systems-designer` (curves), `game-studio-core:economy-designer` (sinks) |
 | Dialogue, quests, lore | `game-studio-core:narrative-director` | `game-studio-core:game-designer` (systems side) |
-| UI systems (HUD, menus) | `game-studio-core:game-designer` | `unreal-pack:ue-umg-specialist` (UE feasibility); UX flows — no agent |
+| UI systems (HUD, menus) | `game-studio-core:game-designer` (player decisions and UX flows) | `unreal-pack:ue-umg-specialist` (UE feasibility) |
 | Audio systems | `game-studio-core:game-designer` | audio direction — no agent, ask the user |
 | AI, pathfinding, behavior | `game-studio-core:game-designer` | `game-studio-core:systems-designer` (scoring); UE implementation — `unreal-pack:unreal-specialist` |
 | Level/world systems | `game-studio-core:level-designer` | `game-studio-core:narrative-director` (world lore) |
@@ -918,6 +922,7 @@ deadlocks it.** Choose one of these instead:
 Both modes, always provide: system name, rigor level and why, the design premise
 confirmed in 2f, the game concept summary, dependency GDD excerpts, and the
 constraints the agent must not violate.
+涉及玩法或界面时，随任务传递玩家本步决定、状态归属、本次范围和一个能区分方案的边界例子。未定的玩法取舍要标明。
 
 **Author mode additionally requires:**
 - Name the exact file, and name what the agent must **not** touch (typically

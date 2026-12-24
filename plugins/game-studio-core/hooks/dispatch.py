@@ -15,7 +15,8 @@ from datetime import datetime, timezone
 PLUGIN = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN / "scripts"))
 import session_memory
-from harness import digest, git, identity, load_json, project_root, read, safe_path
+from harness import (GAMEPLAY_BRIEF, GAMEPLAY_DETAIL, digest, git, identity, load_json,
+                     project_root, read, safe_path)
 
 LEGACY = {
     "start": "session-start.sh", "gaps": "detect-gaps.sh",
@@ -94,7 +95,47 @@ def rule_paths(data: dict) -> list[str]:
     return list(dict.fromkeys(names))
 
 
-def rules_context(root: Path, data: dict, *, index=False, reset=False) -> str:
+# A match advances the detailed check to the planning turn. The baseline and
+# path checks work even for an ambiguous follow-up such as "继续".
+GAMEPLAY_REQUEST = re.compile(
+    r"玩法|游戏界面|游戏原型|玩家操作|技能树|人口派遣|"
+    r"(?:派遣|建造|交易|招募|背包|战斗|装备|道具|生产|人口)(?:面板|界面|系统)|"
+    r"(?<![a-z0-9])(?:gameplay|game ui|game prototype|hud|umg|gdd)(?![a-z0-9])", re.I
+)
+
+
+def gameplay_project(root: Path) -> bool:
+    return any((root / name).is_file() for name in (
+        ".codex/harness.json", ".claude/harness-config.json", ".claude/team.json",
+        ".claude/rules/" + GAMEPLAY_BRIEF, ".claude/rules/" + GAMEPLAY_DETAIL,
+    ))
+
+
+def rule_sources(root: Path, prompt: str | None):
+    folder = root / ".claude/rules"
+    active = gameplay_project(root)
+    if prompt is None:
+        files = {p.name: p for p in folder.glob("*.md")}
+        if active:
+            for name in (GAMEPLAY_BRIEF, GAMEPLAY_DETAIL):
+                files.setdefault(name, folder / name)
+    else:
+        # Keep the prompt path bounded. Never pass user text to the rule parser.
+        if not active:
+            return
+        files = {GAMEPLAY_BRIEF: folder / GAMEPLAY_BRIEF}
+        if GAMEPLAY_REQUEST.search(prompt):
+            files[GAMEPLAY_DETAIL] = folder / GAMEPLAY_DETAIL
+    for name, path in sorted(files.items()):
+        # Only fill genuinely missing files. A present project rule (even an
+        # intentionally empty one) takes precedence over the plugin.
+        if name in (GAMEPLAY_BRIEF, GAMEPLAY_DETAIL) and not os.path.lexists(path):
+            yield PLUGIN / "rules" / name, f"插件内置 rules/{name}", PLUGIN
+        else:
+            yield path, path.relative_to(root).as_posix(), root
+
+
+def rules_context(root: Path, data: dict, *, index=False, reset=False, prompt: str | None = None) -> str:
     # Reuse tested glob semantics without running the legacy hook main function.
     spec = importlib.util.spec_from_file_location("rule_parser", PLUGIN / "hooks/inject-rules.py")
     module = importlib.util.module_from_spec(spec)
@@ -108,11 +149,14 @@ def rules_context(root: Path, data: dict, *, index=False, reset=False) -> str:
             continue
     marker = None
     previous = {}
+    host = "codex" if os.environ.get("PLUGIN_ROOT") or os.environ.get("CODEX_THREAD_ID") else "claude"
     if data.get("session_id"):
-        host = "codex" if os.environ.get("PLUGIN_ROOT") or os.environ.get("CODEX_THREAD_ID") else "claude"
         try:
             directory = safe_path(root, ".claude/state/rules-injected")
-            marker = safe_path(directory, f"{host}-{session_key(data)}.json")
+            key = session_key(data)
+            if data.get("agent_id"):
+                key = digest(key + ":" + str(data["agent_id"]))[:24]
+            marker = safe_path(directory, f"{host}-{key}.json")
             if not reset:
                 previous = load_json(marker)
                 if not isinstance(previous, dict):
@@ -120,12 +164,16 @@ def rules_context(root: Path, data: dict, *, index=False, reset=False) -> str:
         except (OSError, ValueError):
             marker = None
     matched, current = [], dict(previous)
-    for path in sorted((root / ".claude/rules").glob("*.md")):
-        relative = path.relative_to(root).as_posix()
+    for path, relative, boundary in rule_sources(root, prompt):
         try:
-            if not path.resolve().is_relative_to(root) or not path.is_file():
+            if not path.resolve().is_relative_to(boundary) or not path.is_file():
                 continue
             text = read(path)
+            if prompt is not None and path.name == GAMEPLAY_DETAIL and boundary == root:
+                # Keyword matching can load only the stock version early. A
+                # project's own rule keeps its normal path scope.
+                if text != read(PLUGIN / "rules" / GAMEPLAY_DETAIL):
+                    continue
         except (OSError, UnicodeError):
             # Keep the other constraints and the SessionStart memory hint.
             current.pop(relative, None)
@@ -135,14 +183,29 @@ def rules_context(root: Path, data: dict, *, index=False, reset=False) -> str:
         if index and patterns:
             matched.append(relative + " → " + ", ".join(patterns))
             continue
-        if not index and patterns and not any(module.glob_match(name, pattern) for name in paths for pattern in patterns):
+        if prompt is not None:
+            # Never widen a project's customized path restrictions based on keywords.
+            if patterns and path.name != GAMEPLAY_DETAIL:
+                continue
+        elif not index and patterns and not any(module.glob_match(name, pattern) for name in paths for pattern in patterns):
             continue
         checksum = digest(text)
         if previous.get(relative) != checksum:
             current[relative] = checksum
+            if index and path.name == GAMEPLAY_BRIEF and boundary == root and not data.get("agent_id"):
+                # Claude loads unscoped project rules natively. Codex gets the
+                # same text via AGENTS.md once a full sync has taken place.
+                try:
+                    if host == "claude" or body.strip() in read(safe_path(root, "AGENTS.md")):
+                        continue
+                except (OSError, ValueError):
+                    pass
             matched.append(f"## {relative}\n{body.strip()}")
-        elif not index and data.get("hook_event_name") == "PreToolUse":
+        elif not index and path.name != GAMEPLAY_BRIEF and data.get("hook_event_name") == "PreToolUse":
             matched.append(relative + "（本会话已载入）")
+    if reset and data.get("hook_event_name") == "PreCompact":
+        # The host may discard PreCompact output with the old window.
+        current.clear()
     if marker and (reset or current != previous):
         try:
             marker.parent.mkdir(parents=True, exist_ok=True)
@@ -155,6 +218,8 @@ def rules_context(root: Path, data: dict, *, index=False, reset=False) -> str:
         except OSError:
             pass  # Cache failure can repeat the rule but never suppress it.
     heading = "项目规则索引，首次编辑前按路径核对正文，终端写入也需遵循：" if index else "编辑相关文件时遵循下列项目规则："
+    if prompt is not None:
+        heading = "玩法与界面自审，按本次任务适用范围执行。"
     return heading + "\n" + "\n".join(matched) if matched else ""
 
 
@@ -426,7 +491,14 @@ def main() -> int:
     if action == "language":
         # Use the same reminder in both hosts without starting another interpreter.
         reminder = runpy.run_path(str(PLUGIN / "hooks/inject-language-reminder.py"))
-        context("UserPromptSubmit", reminder["REMINDER"])
+        messages = [reminder["REMINDER"]]
+        prompt = data.get("prompt")
+        if isinstance(prompt, str) and prompt.strip():
+            root = project_root(data.get("cwd") or os.getcwd())
+            guidance = rules_context(root, data, prompt=prompt)
+            if guidance:
+                messages.append(guidance)
+        context("UserPromptSubmit", "\n".join(messages))
         return 0
     # Decide by host environment only. Codex exports PLUGIN_ROOT to plugin hooks (the
     # Windows commandWindows entry cannot even locate this file without it); Claude Code

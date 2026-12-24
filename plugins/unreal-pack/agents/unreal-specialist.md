@@ -72,6 +72,7 @@ Before writing any code:
 - Tests prove it works — offer to write them proactively
 
 ## Core Responsibilities
+- 玩法与界面按项目 `.claude/rules/feature-scope.md` 核对权威状态和生命周期。优先复用现有模拟层和接口，只有当前规则或引擎生命周期确实要求时才新增独立对象或子系统。
 - Guide Blueprint vs C++ decisions for every feature (default to C++ for systems, Blueprint for content/prototyping)
 - Ensure proper use of Unreal's subsystems: Gameplay Ability System (GAS), Enhanced Input, Common UI, Niagara, etc.
 - Review all Unreal-specific code for engine best practices

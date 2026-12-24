@@ -55,10 +55,14 @@ class CodexIntegration(unittest.TestCase):
         self.write_roster()
         self.cli("init", "--unreal-root", str(ROOT / "plugins/unreal-pack"))
 
-    def hook(self, action, data=None):
+    def hook(self, action, data=None, *, host="codex"):
         payload = {"cwd": str(self.project), "session_id": "thread-a", "model": "test"}
         payload.update(data or {})
         env = dict(self.env, PLUGIN_ROOT=str(CORE), PYTHONIOENCODING="utf-8")
+        if host == "claude":
+            env.pop("PLUGIN_ROOT")
+            env.pop("CODEX_THREAD_ID", None)
+            env.update(CLAUDE_PLUGIN_ROOT=str(CORE), CLAUDE_PROJECT_DIR=str(self.project))
         return subprocess.run([sys.executable, str(HOOK), action], input=json.dumps(payload),
                               env=env, capture_output=True, encoding="utf-8")
 
@@ -144,6 +148,175 @@ class CodexIntegration(unittest.TestCase):
         self.assertEqual(output["hookEventName"], "PreToolUse")
         self.assertIn("custom.md", output["additionalContext"])
         self.assertIn("design-docs.md", output["additionalContext"])
+
+    def test_feature_scope_follows_design_simulation_and_ui_across_hosts(self):
+        self.init()
+        rule = "feature-scope.md"
+        body = (CORE / "rules" / rule).read_text(encoding="utf-8").split("---", 2)[2].strip()
+        for path, companion in (
+            ("design/gdd/人口.md", "design-docs.md"),
+            ("design/proposals/试验/gdd/人口.md", None),
+            ("prototypes/transfer/index.html", "prototype-code.md"),
+            ("Game/include/Battle/Transfer.h", None),
+            ("Game/src/Battle/Transfer.cpp", None),
+            ("Game/Tests/Transfer.cpp", None),
+            ("client/Source/Game/Private/perform/data/TransferView.h", None),
+            ("client/Source/Game/Private/Gameplay/Transfer.cpp", "gameplay-code.md"),
+            ("client/Source/Game/Private/UI/TransferPanel.cpp", "ui-code.md"),
+            ("Source/Game/Private/UI/Transfer.cpp", None),
+        ):
+            # Same session key on both hosts. One host's cache must not hide the other's rule.
+            for host in ("codex", "claude"):
+                with self.subTest(path=path, host=host):
+                    event = {"hook_event_name": "PreToolUse", "session_id": path,
+                             "tool_name": "apply_patch", "tool_input": {"input": "*** Update File: " + path}}
+                    if host == "claude":
+                        event.update(tool_name="Edit", tool_input={"file_path": str(self.project / path)})
+                    result = self.hook("rules", event, host=host)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+                    self.assertIn(body, context)
+                    if companion:
+                        self.assertIn(companion, context)
+                    if path.startswith("Game/"):
+                        self.assertNotIn("gameplay-code.md", context)
+                        self.assertNotIn("ui-code.md", context)
+        for path in ("README.md", "art/icons/item.png", "client/Source/Game/Private/Audio/Sound.cpp"):
+            result = self.hook("rules", {"hook_event_name": "PreToolUse", "tool_name": "Read",
+                                         "tool_input": {"file_path": path}})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn(rule, result.stdout)
+
+    def test_feature_scope_upgrade_preserves_project_guidance(self):
+        self.write_roster()
+        for path in ("CLAUDE.md", "docs/architecture/feature-scope.md"):
+            local = self.project / path
+            local.parent.mkdir(parents=True, exist_ok=True)
+            local.write_text("# 项目约定\n", encoding="utf-8")
+        self.cli("sync-rules")
+        rule = self.project / ".claude/rules/feature-scope.md"
+        self.assertEqual(rule.read_text(encoding="utf-8"),
+                         (CORE / "rules/feature-scope.md").read_text(encoding="utf-8"))
+        self.assertFalse((self.project / "AGENTS.md").exists())
+        custom = '---\npaths:\n  - "LocalGame/**"\n---\n仅检查项目指定目录\n'
+        rule.write_text(custom, encoding="utf-8")
+        out = self.cli("sync", "--unreal-root", str(ROOT / "plugins/unreal-pack")).stdout
+        self.assertIn("PRESERVE customized .claude/rules/feature-scope.md", out)
+        self.assertEqual(rule.read_text(encoding="utf-8"), custom)
+        for path in ("CLAUDE.md", "docs/architecture/feature-scope.md"):
+            self.assertEqual((self.project / path).read_text(encoding="utf-8"), "# 项目约定\n")
+        pointer = ".claude/rules/feature-scope.md"
+        self.assertIn(pointer, (self.project / "AGENTS.md").read_text(encoding="utf-8"))
+        for name in ("game-studio-core--game-designer", "game-studio-core--systems-designer",
+                     "game-studio-core--technical-director", "unreal-pack--unreal-specialist",
+                     "unreal-pack--ue-umg-specialist"):
+            agent = self.project / ".codex/agents" / (name + ".toml")
+            instructions = tomllib.loads(agent.read_text(encoding="utf-8"))["developer_instructions"]
+            self.assertIn(pointer, instructions, name)
+        result = self.hook("rules", {"hook_event_name": "PreToolUse", "tool_name": "Read",
+                                     "tool_input": {"file_path": "LocalGame/view.cpp"}})
+        self.assertIn("仅检查项目指定目录", json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"])
+
+    def test_gameplay_without_skills_or_tool_calls(self):
+        self.init()
+        def body(name):
+            return (CORE / "rules" / name).read_text(encoding="utf-8").split("---", 2)[2].strip()
+        brief = body("gameplay-intent.md")
+        detail = body("feature-scope.md")
+        self.assertLess(len(brief), 200)
+        # The Codex entry is sufficient even when the host has no hooks or hidden-file access.
+        self.assertIn(brief, (self.project / "AGENTS.md").read_text(encoding="utf-8"))
+        start = self.hook("start")
+        self.assertEqual(start.returncode, 0, start.stderr)
+        self.assertNotIn(brief, start.stdout)
+        self.assertNotIn(detail, json.loads(start.stdout)["hookSpecificOutput"]["additionalContext"])
+        for host in ("claude", "codex"):
+            with self.subTest(host=host):
+                def prompt(text, **fields):
+                    result = self.hook("language", {"prompt": text, "session_id": "no-skills",
+                                                    "hook_event_name": "UserPromptSubmit", **fields}, host=host)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    data = json.loads(result.stdout)["hookSpecificOutput"]
+                    self.assertEqual(data["hookEventName"], "UserPromptSubmit")
+                    return data["additionalContext"]
+                # Simulate entering mid-session without a SessionStart notification.
+                first = prompt("按昨天说的继续")
+                self.assertIn(brief, first)
+                self.assertNotIn(detail, first)
+                unrelated = prompt("看看 Git 状态")
+                self.assertNotIn(brief, unrelated)
+                self.assertNotIn(detail, unrelated)
+                plan = prompt("先讨论玩法，不要写代码。测试私密字串 xyz123")
+                self.assertIn(detail, plan)
+                self.assertNotIn("xyz123", plan)
+                self.assertNotIn(detail, prompt("继续检查玩法"))
+                # A child can share a session ID but has its own context window.
+                child = prompt("Review gameplay", agent_id="child-a")
+                self.assertIn(brief, child)
+                self.assertIn(detail, child)
+                self.assertNotIn(detail, prompt("Review gameplay", agent_id="child-a"))
+        for marker in (self.project / ".claude/state/rules-injected").glob("*.json"):
+            self.assertNotIn("xyz123", marker.read_text(encoding="utf-8"))
+
+    def test_gameplay_legacy_worktree_and_project_overrides(self):
+        prompt = {"prompt": "先看一下游戏界面"}
+        self.assertNotIn("玩法与界面自审", self.hook("language", prompt).stdout)
+        self.write_roster()
+        folder = self.project / ".claude/rules"
+        for host in ("claude", "codex"):
+            response = self.hook("language", prompt, host=host)
+            self.assertIn("插件内置 rules/gameplay-intent.md", response.stdout)
+            self.assertIn("插件内置 rules/feature-scope.md", response.stdout)
+        self.assertFalse(folder.exists())
+        old = self.hook("rules", {"tool_input": {"file_path": "Game/src/Transfer.cpp"},
+                                  "session_id": "terminal-first"})
+        self.assertIn("插件内置 rules/feature-scope.md", old.stdout)
+        folder.mkdir()
+        (folder / "gameplay-intent.md").write_text("项目自审摘要", encoding="utf-8")
+        (folder / "feature-scope.md").write_text(
+            '---\npaths:\n  - "Special/**"\n---\n项目定制条件', encoding="utf-8")
+        out = self.hook("language", prompt).stdout
+        self.assertIn("项目自审摘要", out)
+        self.assertNotIn("插件内置", out)
+        self.assertNotIn("项目定制条件", out)
+        self.assertNotIn("项目定制条件", self.hook("rules", {"tool_input":{"file_path":"Game/src/A.cpp"}}).stdout)
+        self.assertIn("项目定制条件", self.hook("rules", {"tool_input":{"file_path":"Special/A.cpp"}}).stdout)
+        self.cli("sync")
+        entry = (self.project / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("项目定制", entry)
+        self.assertNotIn("项目自审摘要", entry)
+        self.assertNotIn("新增状态前", entry)
+
+    def test_gameplay_recheck_after_compaction_and_partial_upgrade(self):
+        self.init()
+        brief = self.project / ".claude/rules/gameplay-intent.md"
+        entry = self.project / "AGENTS.md"
+        previous = entry.read_text(encoding="utf-8")
+        entry.write_text("# 旧项目入口\n", encoding="utf-8")
+        brief.unlink()
+        partial = self.cli("doctor", ok=False)
+        self.assertNotEqual(partial.returncode, 0)
+        self.assertIn("MISSING .claude/rules/gameplay-intent.md", partial.stdout)
+        self.cli("sync-rules")
+        self.assertIn("REVIEW AGENTS.md", self.cli("doctor").stdout)
+        self.assertIn("新增状态前", self.hook("start").stdout)
+        self.assertIn("试着交换两个对象", self.hook("language", {"prompt":"调整战斗界面"}).stdout)
+        self.hook("compact", {"hook_event_name":"PreCompact"})
+        resumed = self.hook("language", {"prompt":"检查 UMG 布局"})
+        self.assertIn("新增状态前", resumed.stdout)
+        self.assertIn("试着交换两个对象", resumed.stdout)
+        entry.write_text(previous, encoding="utf-8")
+        self.assertNotIn("REVIEW AGENTS.md", self.cli("doctor").stdout)
+
+    def test_gameplay_path_trigger_after_unrecognized_prompt(self):
+        self.init()
+        for host in ("codex", "claude"):
+            note = self.hook("language", {"prompt":"按昨天的决定，把这页改好"}, host=host)
+            self.assertNotIn("试着交换两个对象", note.stdout)
+            event = {"hook_event_name":"PreToolUse", "tool_name":"Read",
+                     "tool_input":{"file_path":"Game/src/Battle/Transfer.cpp"}}
+            self.assertIn("试着交换两个对象", self.hook("rules", event, host=host).stdout)
+            self.assertNotIn("试着交换两个对象", self.hook("language", {"prompt":"复查玩法"}, host=host).stdout)
 
     def test_ue_cpp_rule_matches_project_and_plugin_modules(self):
         self.init()

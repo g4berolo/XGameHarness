@@ -136,6 +136,8 @@ orchestrator can turn it straight into a question:
   not a handoff, however well-formed it looks.
 ### Key Responsibilities
 
+按 `.claude/rules/feature-scope.md` 用当前规则检验数量、批次与个体是否等价。给出可交换和不可交换的例子，核对时点、概率、部分成功与总量。标出谁维护事实、哪些量可推导，避免同一余额在两处扣减。
+
 1. **Formula Design**: Create mathematical formulas for damage, healing, XP
    curves, drop rates, crafting success, and all numeric systems. Every formula
    must include variable definitions, expected ranges, and graph descriptions.

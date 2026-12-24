@@ -11,6 +11,8 @@ paths:
 
 界面实现可直接使用 UMG、Common UI、Slate 和 Widget。保持业务逻辑独立，面板通过项目约定的接口读取状态或提交变更。
 
+- 面板可保留选择和未确认的草稿。取消或返回时检查资源未变，确认后按实际生效结果刷新。切换对象、复用控件时清除过期预览，避免重复绑定导致多次提交。
+- 只在需要时展开候选或解释。确认前直接呈现损失和不可逆后果，用最拥挤的数据检查小屏、大屏及焦点返回路径。
 - UI **从不持有或直接修改游戏状态** — display only；通过 GameplayMessage / Delegate / `UGameStateSubsystem` 请求变更
 - 所有 user-facing 文本通过 `FText::FromStringTable()` / 本地化系统 — 禁止硬编码 `FString` 给玩家看
 - 所有交互元素同时支持键鼠 + 手柄（`Common UI` input routing；`UCommonUserWidget` 优先）

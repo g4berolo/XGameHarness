@@ -71,6 +71,7 @@ Before writing any code:
 - Tests prove it works — offer to write them proactively
 
 ## Core Responsibilities
+- 按项目 `.claude/rules/feature-scope.md` 核对本步玩家决定。试删重复控件，保留必要对照和确认前的损失提示。用真实数据检查最拥挤的布局、切换焦点、取消和重复确认，区分实测与未验证项。
 - Design widget hierarchy and screen management architecture
 - Implement data binding between UI and game state
 - Configure CommonUI for cross-platform input handling
@@ -100,12 +101,11 @@ Before writing any code:
 - Input routing: focused widget consumes input, unfocused widgets ignore it
 
 ### Data Binding
-- UI reads from game state via `ViewModel` or `WidgetController` pattern:
-  - Game state -> ViewModel -> Widget (UI never modifies game state)
+- Reuse the project's read interface or existing `ViewModel` / `WidgetController`.
+  - Game state -> display values -> Widget (keep unsubmitted selections local)
   - Widget user action -> Command/Event -> Game system (indirect mutation)
-- Use `PropertyBinding` or manual `NativeTick`-based refresh for live data
-- Use Gameplay Tag events for state change notifications to UI
-- Cache bound data — don't poll game systems every frame
+- Refresh on existing change notifications. Invalidate derived values when the source changes
+  or a widget is reused. Avoid polling game systems every frame.
 - `ListViews` must use `UObject`-based entry data, not raw structs
 
 ### Widget Pooling

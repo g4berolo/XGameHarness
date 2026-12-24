@@ -16,7 +16,7 @@ Claude 和 Codex 共用 hooks/dispatch.py。SessionStart 只列路径索引与�
 
 - 编辑前按项目相对路径核对索引。Read、Edit、Write、MultiEdit 和 apply_patch 的 PreToolUse 返回命中正文，PostToolUse 为补充。多文件补丁和移动同时检查新旧路径。
 - 触发时机和上下文交付由宿主决定。没有 Hook、使用终端写文件或首次工具结果尚未返回时，主动读取适用规则。文件存在不等于宿主已信任和运行插件。
-- 缓存只记录规则摘要，按宿主和会话隔离。内容变化、重新开始或压缩后会重新匹配。缓存目录为 .claude/state/rules-injected，七天后清理过期摘要。无会话编号时不跨调用缓存。
+- 缓存只记录规则路径和内容指纹，按宿主、会话及宿主提供的 `agent_id` 隔离，不记用户提问。内容变化、重新开始或压缩后会重新匹配。缓存目录为 .claude/state/rules-injected，七天后清理过期摘要。无会话编号时不跨调用缓存。
 - 正文允许项目定制，按下列约定管理来源。
 
 ## Rule 文件 schema
@@ -41,7 +41,7 @@ paths:
 
 | 字段 | 必填 | 说明 |
 |---|---|---|
-| `paths` | 必填 | YAML 列表 of POSIX glob patterns（仓库相对路径） |
+| `paths` | 按路径触发时必填 | 项目相对路径的 glob 列表。省略时作为常驻规则，仅用于简短、带适用条件的共用要点 |
 | `managed-by` | 可选 | 形如 `XGameHarness/<pack>`。带此标记的文件由 `/sync-rules` 跟随插件更新覆盖；项目定制后删掉该行即固定为项目版 |
 
 ### Glob 语法
@@ -56,6 +56,16 @@ paths:
 由 `inject-rules.py` 内置 regex 转换实现（不依赖系统 glob）；语义参照 gitignore-style，**Windows 路径自动规范化**为 POSIX 比较。
 
 ---
+
+## 玩法与界面自审
+
+开发者不必输入技能名。同步后 Claude 从项目规则加载 [简短要点](../rules/gameplay-intent.md)，Codex 从 `AGENTS.md` 直接读取同一段。只讨论方案、通过终端改文件、宿主未启用 Hook 时也有基础约束。终端命令本身不作路径推断。
+
+启用 Hook 后，提到玩法、游戏界面、GDD 等内容时，已有的 `UserPromptSubmit` 会提前提供标准版详细规则。未命中关键词时仍有常驻要点和按路径检查。对已接入的旧项目，缺少这两份规则时临时使用插件副本，不写回项目。若项目定制了详细规则，仅按项目的路径约定加载。宿主没有加载入口或插件时，任何提示都无法保证送达。
+
+Core 的 [feature-scope.md](../rules/feature-scope.md) 覆盖 GDD、玩法原型、独立 `Game/` 模拟代码和约定的 UE 玩法、界面目录。其他目录按任务主动读取，按需调整项目版 `paths`。独立模拟层无需引入 UMG。项目原有的 `docs/architecture/feature-scope.md` 等补充约定继续保留，重合部分核对一次即可。
+
+升级插件后，在对应项目运行 Core 的 `scripts/harness.py sync`，UE 项目带上启用的 `--unreal-root`。先用 `--dry-run` 看清改动。只做 `sync-rules` 能更新规则文件，完整同步还会更新 Codex 受管入口和专家。已有 `CLAUDE.md` 保持原样。用 `doctor` 查看缺失和需核对项，再开新会话用普通请求检验，例如“设计一个寄售面板，成交后手续费不退，允许取消草稿”。检查是否区分草稿与生效状态、在确认前显示损失。Hook 只提供上下文，不拦截实现或判定玩法通过。
 
 ## 加新 rule 的步骤
 
