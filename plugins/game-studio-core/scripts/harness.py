@@ -18,6 +18,7 @@ from session_memory import IDENTITY_KEY, local_identity, studio_bound
 CORE = Path(__file__).resolve().parents[1]
 GAMEPLAY_BRIEF = "gameplay-intent.md"
 GAMEPLAY_DETAIL = "feature-scope.md"
+WORKSPACE_RULE = "project-workspace.md"
 BEGIN = "<!-- XGameHarness:begin -->"
 END = "<!-- XGameHarness:end -->"
 PACKS = {"game-studio-core", "unreal-pack", "blender-pack"}
@@ -35,8 +36,8 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8-sig")
 
 
-def gameplay_brief() -> str:
-    return read(CORE / "rules" / GAMEPLAY_BRIEF).split("---", 2)[2].strip()
+def rule_body(name: str) -> str:
+    return read(CORE / "rules" / name).split("---", 2)[2].strip()
 
 
 def digest(text: str) -> str:
@@ -246,7 +247,10 @@ def sync(args) -> int:
         # A remote reader may see AGENTS.md but not hidden rule files. Embed only
         # the short bundled baseline, never copy project-authored text into it.
         brief_path = ".claude/rules/" + GAMEPLAY_BRIEF
-        brief = gameplay_brief()
+        brief = rule_body(GAMEPLAY_BRIEF)
+        workspace = rule_body(WORKSPACE_RULE)
+        if ".claude/rules/" + WORKSPACE_RULE in writer.conflicts:
+            workspace = f"工程目录与验收按项目定制的 `.claude/rules/{WORKSPACE_RULE}` 执行。"
         if brief_path in writer.conflicts:
             brief = f"玩法与界面任务优先遵循项目定制的 `{brief_path}`。"
         writer.merge_block(
@@ -256,6 +260,7 @@ def sync(args) -> int:
             "编辑前按 `.claude/rules/*.md` 的 `paths` 选择并读取相关规则；此目录是两个运行时\n"
             "共用的项目数据，不要求安装 Claude。规则正文按需加载，不全量灌入上下文。\n"
             f"{brief} 详情见 `.claude/rules/feature-scope.md`，无法读取时按以上要点和项目约定执行。\n"
+            f"{workspace}\n"
             "涉及文件交付时，先用 game-studio-core:task-finish 开工登记，写完预览清单。记忆和杂项单独询问，未经授权不提交、不推送、不清理。\n"
             "跨会话工作按 `team/session-state/README.md` 查个人 active.md 和对应任务摘要。XGS 工作室使用当前项目登录名匹配 `.claude/team.json`，独立使用时按 Git 署名匹配。身份未确认时跳过个人记忆。\n"
             "恢复时核验 Git 和实际文件，旧的计划不是当前事实。提交、推送按用户授权执行。\n"
@@ -398,7 +403,7 @@ def doctor(root: Path) -> int:
         issues.append("MISSING shared rules")
     # A rule-only sync can record the latest version while leaving the old
     # AGENTS.md in place. Check the actual entry, not the version number.
-    for name in (GAMEPLAY_BRIEF, GAMEPLAY_DETAIL):
+    for name in (GAMEPLAY_BRIEF, GAMEPLAY_DETAIL, WORKSPACE_RULE):
         path = safe_path(root, ".claude/rules/" + name)
         if not path.is_file():
             issues.append(f"MISSING .claude/rules/{name} — run sync")
@@ -407,8 +412,10 @@ def doctor(root: Path) -> int:
     entry = safe_path(root, "AGENTS.md")
     if entry.is_file():
         content = read(entry)
-        if gameplay_brief() not in content and ".claude/rules/" + GAMEPLAY_BRIEF not in content:
+        if rule_body(GAMEPLAY_BRIEF) not in content and ".claude/rules/" + GAMEPLAY_BRIEF not in content:
             print("REVIEW AGENTS.md 缺少新版玩法自审摘要。先预览完整 sync，定制入口请核对等效说明。")
+        if rule_body(WORKSPACE_RULE) not in content and ".claude/rules/" + WORKSPACE_RULE not in content:
+            print("REVIEW AGENTS.md 缺少工程目录约定。请核对定制入口或预览完整 sync。")
     print("\n".join(issues) if issues else f"Project contract OK; identity={who}")
     print("Hook trust, plugin installation and engine execution must be checked in the host; this check does not prove them.")
     return 1 if issues else 0

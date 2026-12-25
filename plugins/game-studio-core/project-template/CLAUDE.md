@@ -8,6 +8,8 @@
 
 涉及文件交付时，先用 `game-studio-core:task-finish` 登记，结束时预览清单。一次性输出放本次专属临时目录。记忆和杂项单独询问，未经授权不提交、不推送、不清理。
 
+开发、委派和验收默认使用当前工程。先查旧登记，额外工程须明确授权，详见 `.claude/rules/project-workspace.md`。
+
 ## Technology Stack
 
 - **Engine**: <engine + version>（UE 项目跑 `/setup-engine` 生成 engine-reference）

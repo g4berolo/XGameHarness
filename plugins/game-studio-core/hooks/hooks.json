@@ -21,7 +21,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|exec_command|shell_command",
+        "matcher": "Bash|PowerShell|exec_command|shell_command|EnterWorktree|Agent|Task",
         "hooks": [
           {
             "type": "command",

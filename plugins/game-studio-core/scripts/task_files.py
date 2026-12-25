@@ -138,7 +138,8 @@ def scratch(root, folder, external):
 
 def summary(t):
     info = {k: t.get(k) for k in ("id", "title", "session", "status", "commit", "pushed", "created")}
-    return dict(info, hasRemote=bool(t["remote"]), pushPending=bool(t.get("pushPending")))
+    return dict(info, hasRemote=bool(t["remote"]), pushPending=bool(t.get("pushPending")),
+                registered=len(t["claims"]))
 
 
 def remote(root, branch):
@@ -196,10 +197,8 @@ def originals(task):
     return {p.casefold() for p in task["baseline"]}
 
 
-def active_paths(home, task_id):
-    # A single lock covers all XGS identities sharing this OS user and checkout.
-    # Only return opaque path sets, never another member's title, owner or receipts.
-    occupied, inputs = set(), set()
+def active_tasks(home, task_id=None):
+    # Internal only. Do not disclose another member's task metadata.
     for member in home.parent.iterdir():
         if not re.fullmatch(memory.IDENTITY_KEY, member.name) or not member.is_dir():
             continue
@@ -208,9 +207,15 @@ def active_paths(home, task_id):
                 continue
             other = load(checked(member, folder.name))
             if other["status"] in ("active", "planned"):
-                occupied.update(p.casefold() for p in other["claims"])
-                for rec in other["claims"].values():
-                    inputs.update(p.casefold() for p in rec.get("deps", {}))
+                yield other
+
+
+def active_paths(home, task_id):
+    occupied, inputs = set(), set()
+    for other in active_tasks(home, task_id):
+        occupied.update(p.casefold() for p in other["claims"])
+        for rec in other["claims"].values():
+            inputs.update(p.casefold() for p in rec.get("deps", {}))
     return occupied, inputs
 
 
@@ -220,14 +225,127 @@ def unchanged(root, path):
     return git(root, "hash-object", "--", path) == git(root, "rev-parse", "--verify", "HEAD:" + path)
 
 
+def conflicts(root, home, req):
+    """Find the original execution before creating another one. No writes or remote requests."""
+    head, branch = current(root)
+    rows = {p.casefold(): status for p, status in changes(root).items()}
+    files = {}
+    for path in req["paths"]:
+        checked(root, path)
+        files[path.casefold()] = dict(path=path, git=rows.get(path.casefold()), claims=[], dependencies=[])
+    for task in active_tasks(home):
+        own = task["owner"] == home.name
+        info = dict(id=task["id"], title=task["title"],
+                    sameSession=bool(req.get("session") and req["session"] == task["session"]),
+                    sameBase=(branch, head) == (task["branch"], task["head"]),
+                    interrupted=bool(task.get("pending") or task.get("moving"))) if own else dict(otherOwner=True)
+        for name, rec in task["claims"].items():
+            item = files.get(name.casefold())
+            if item is not None:
+                item["claims"].append(dict(info, recorded=bool(rec.get("after"))) if own else info)
+            for dep in rec.get("deps", {}):
+                item = files.get(dep.casefold())
+                if item is not None and info not in item["dependencies"]:
+                    item["dependencies"].append(info)
+    return dict(head=head, branch=branch, files=list(files.values()))
+
+
+def recorded_revision(root, base, tip, path, expected):
+    """Bounded proof of a superseded file. No checkout, filters or worktree mutation."""
+    commits = git(root, "log", "-16", "--format=%H", "--ancestry-path", base + ".." + tip, "--", path)
+    for revision in commits.splitlines():
+        entry = git(root, "ls-tree", "--long", "-z", revision, "--", path)
+        fields = entry.partition("\t")[0].split()
+        if len(fields) != 4 or fields[0] not in ("100644", "100755") or fields[1] != "blob":
+            continue
+        if int(fields[3]) > 4 * 1024 * 1024:
+            continue
+        blob = memory.git_read(root, "cat-file", "blob", fields[2])
+        if hashlib.sha256(blob).hexdigest() == expected:
+            return revision
+    return None
+
+
+def reconcile_claims(root, home, folder, task, req, server):
+    """Retire selected local reservations only. Never attribute a commit, edit Git or remove files."""
+    tip, branch = current(root)
+    check(task["status"] == "active" and not task["commit"] and not task.get("pending")
+          and not task.get("moving"), "仅可核对未交付且没有中断操作的活动任务")
+    check(branch == task["branch"] and tip != task["head"]
+          and remote(root, branch) == task["remote"]
+          and git(root, "merge-base", tip, task["head"]) == task["head"],
+          "需在原分支和上游核对后续提交，不能按登记时间释放")
+    paths = sorted(set(req["paths"]))
+    check(paths and all(p in task["claims"] for p in paths), "请指定原执行号下已登记的文件")
+    rows = {p.casefold() for p in changes(root)}
+    occupied, inputs = active_paths(home, task["id"])
+    for p, rec in task["claims"].items():
+        if p not in paths:
+            inputs.update(key.casefold() for key in rec.get("deps", {}))
+    files = []
+    for p in paths:
+        rec = task["claims"][p]
+        check(category(p, home.name, server)[0] == "ask" and p.casefold() not in occupied | inputs,
+              f"受保护或仍有其他登记、依赖 {p}")
+        sha = fingerprint(checked(root, p))
+        check(sha and sha != rec["before"] and p.casefold() not in rows and unchanged(root, p),
+              f"请核对文件、暂存区和当前提交，保留原登记 {p}")
+        check(git(root, "diff", "--no-renames", "--name-only", "-z", task["head"], tip, "--", p) == p + "\0",
+              f"原基线之后没有此文件的提交变化 {p}")
+        revision = None
+        if rec.get("after"):
+            check(rec["kind"] == "deliver", f"用途待确认，保留原登记 {p}")
+            if sha != rec["after"]:
+                revision = recorded_revision(root, task["head"], tip, p, rec["after"])
+                check(revision, f"与登记成果不一致，保留原登记 {p}")
+            check(Path(p).suffix.lower() not in UE or rec.get("ue"), f"UE 资源未核对 {p}")
+            for dep, expected in rec.get("deps", {}).items():
+                check(dep.casefold() not in rows and fingerprint(checked(root, dep)) == expected
+                      and unchanged(root, dep), f"依赖发生变化 {dep}")
+            evidence = "superseded" if revision else "recorded"
+        else:
+            # A changed HEAD alone does not prove delivery or that a producer stopped.
+            evidence = "handoff"
+        files.append(dict(path=p, sha=sha, evidence=evidence, recordedCommit=revision))
+    check(current(root) == (tip, branch), "核对期间版本已变化，请重试")
+    token = digest([str(root), task, tip, files, server])
+    handoff = any(f["evidence"] != "recorded" for f in files)
+    if not req.get("confirm"):
+        return dict(id=task["id"], head=tip, files=files, requiresHandoff=handoff, plan=token,
+                    note="仅解除本机登记，不认定交付。无完成记录或成果已被更新时，需开发者确认原任务已停止并同意交接。")
+    check(req["confirm"] == token, "核对内容已变化，请重新预览")
+    check(not handoff or req.get("handoff") is True, "需明确交接授权 --handoff")
+    check(all(fingerprint(checked(root, f["path"])) == f["sha"] for f in files)
+          and current(root) == (tip, branch) and not git(root, "diff", "--cached", "--name-only", "--", *paths),
+          "文件、暂存区或分支发生变化，请重新预览")
+    task.setdefault("released", []).append(dict(head=tip, time=time.time_ns(), plan=token, files=files,
+                                               claims={p: task["claims"].pop(p) for p in paths}))
+    if not task["claims"]:
+        task["status"] = "closed"
+    save(folder, task)
+    return dict(summary(task), released=paths)
+
+
 def reserve(root, home, t, paths, rows, server):
     active, _ = active_paths(home, t["id"])
-    occupied = originals(t) | active | {p.casefold() for p in rows}
+    occupied = originals(t) | {p.casefold() for p in rows}
     for p in paths:
         file = checked(root, p)
         check(category(p, home.name, server)[0] == "ask", f"此路径需单独处理 {p}")
+        check(p.casefold() not in active,
+              f"其他执行号已登记 {p}。先用 task-finish 的 conflicts 核对原任务，勿另开工程。")
+        if p in t["claims"]:
+            rec = t["claims"][p]
+            # A repeated reservation cannot erase evidence or adopt concurrent edits.
+            if rec.get("after"):
+                check(rows.get(p) in (" M", "??") and fingerprint(file) == rec["after"],
+                      f"原任务登记后的文件已变动，先核对 {p}")
+            else:
+                check(p.casefold() not in occupied and fingerprint(file) == rec["before"]
+                      and (rec["before"] is None or unchanged(root, p)), f"原登记内容已变动，先核对 {p}")
+            continue
         check(p.casefold() not in occupied | {q.casefold() for q in t["claims"]},
-              f"原有修改、其他任务或已登记路径 {p}")
+              f"原有修改或已登记路径 {p}")
         check(not git(root, "check-ignore", "--", p), f"不能交付被忽略的文件 {p}")
         tracked = git(root, "ls-files", "-z", "--", p)
         check((tracked == p + "\0" and file.is_file()) or (not tracked and not file.exists()),
@@ -582,12 +700,16 @@ def run(root, req, server=False):
         return preview(root, home, None, changes(root), server)
     with locked(home.parent):
         home.mkdir(exist_ok=True, mode=0o700)
+        if action == "conflicts":
+            return conflicts(root, home, req)
         if action == "begin":
             return begin(root, home, req, server)
         check(isinstance(task_id, str) and ID.fullmatch(task_id), "请选择已登记的任务")
         folder = checked(home, task_id)
         t = load(folder)
         server = server or t["server"]
+        if action == "reconcile":
+            return reconcile_claims(root, home, folder, t, req, server)
         if t.get("moving"):
             reconcile_move(root, folder, t, resume=action == "resume")
             if action == "resume":
@@ -630,14 +752,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", default=".")
     subs = parser.add_subparsers(dest="action", required=True)
-    for name in ("rpc", "list", "begin", "reserve", "record", "seal", "plan", "apply", "restore", "close", "resume", "purge", "advance"):
+    for name in ("rpc", "list", "begin", "conflicts", "reconcile", "reserve", "record", "seal", "plan", "apply", "restore", "close", "resume", "purge", "advance"):
         cmd = subs.add_parser(name)
         if name == "begin":
             cmd.add_argument("--title", required=True)
+        if name in ("begin", "conflicts"):
             cmd.add_argument("--session", default=os.getenv("CODEX_THREAD_ID", ""))
         elif name not in ("rpc", "list"):
             cmd.add_argument("id", nargs="?" if name == "plan" else None)
-        if name in ("reserve", "record"):
+        if name in ("reserve", "record", "conflicts", "reconcile"):
             cmd.add_argument("paths", nargs="+")
         if name == "record":
             cmd.add_argument("--kind", choices=["deliver", "ask"], required=True)
@@ -650,7 +773,9 @@ def main():
             cmd.add_argument("--recycle", action="store_true")
         if name == "advance":
             cmd.add_argument("--head", required=True)
-        if name == "purge":
+        if name == "reconcile":
+            cmd.add_argument("--handoff", action="store_true")
+        if name in ("purge", "reconcile"):
             cmd.add_argument("--confirm")
         if name in ("apply", "seal", "restore", "close", "resume", "advance"):
             cmd.add_argument("--confirm", action="store_true", required=True)

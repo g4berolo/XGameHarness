@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 PLUGIN = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN / "scripts"))
 import session_memory
-from harness import (GAMEPLAY_BRIEF, GAMEPLAY_DETAIL, digest, git, identity, load_json,
+from harness import (GAMEPLAY_BRIEF, GAMEPLAY_DETAIL, WORKSPACE_RULE, digest, git, identity, load_json,
                      project_root, read, safe_path)
 
 LEGACY = {
@@ -104,32 +104,34 @@ GAMEPLAY_REQUEST = re.compile(
 )
 
 
-def gameplay_project(root: Path) -> bool:
+def harness_project(root: Path) -> bool:
     return any((root / name).is_file() for name in (
         ".codex/harness.json", ".claude/harness-config.json", ".claude/team.json",
         ".claude/rules/" + GAMEPLAY_BRIEF, ".claude/rules/" + GAMEPLAY_DETAIL,
+        ".claude/rules/" + WORKSPACE_RULE,
     ))
 
 
 def rule_sources(root: Path, prompt: str | None):
     folder = root / ".claude/rules"
-    active = gameplay_project(root)
+    active = harness_project(root)
     if prompt is None:
         files = {p.name: p for p in folder.glob("*.md")}
         if active:
-            for name in (GAMEPLAY_BRIEF, GAMEPLAY_DETAIL):
+            for name in (GAMEPLAY_BRIEF, GAMEPLAY_DETAIL, WORKSPACE_RULE):
                 files.setdefault(name, folder / name)
     else:
         # Keep the prompt path bounded. Never pass user text to the rule parser.
         if not active:
             return
         files = {GAMEPLAY_BRIEF: folder / GAMEPLAY_BRIEF}
+        files[WORKSPACE_RULE] = folder / WORKSPACE_RULE
         if GAMEPLAY_REQUEST.search(prompt):
             files[GAMEPLAY_DETAIL] = folder / GAMEPLAY_DETAIL
     for name, path in sorted(files.items()):
         # Only fill genuinely missing files. A present project rule (even an
         # intentionally empty one) takes precedence over the plugin.
-        if name in (GAMEPLAY_BRIEF, GAMEPLAY_DETAIL) and not os.path.lexists(path):
+        if name in (GAMEPLAY_BRIEF, GAMEPLAY_DETAIL, WORKSPACE_RULE) and not os.path.lexists(path):
             yield PLUGIN / "rules" / name, f"插件内置 rules/{name}", PLUGIN
         else:
             yield path, path.relative_to(root).as_posix(), root
@@ -192,7 +194,7 @@ def rules_context(root: Path, data: dict, *, index=False, reset=False, prompt: s
         checksum = digest(text)
         if previous.get(relative) != checksum:
             current[relative] = checksum
-            if index and path.name == GAMEPLAY_BRIEF and boundary == root and not data.get("agent_id"):
+            if index and path.name in (GAMEPLAY_BRIEF, WORKSPACE_RULE) and boundary == root and not data.get("agent_id"):
                 # Claude loads unscoped project rules natively. Codex gets the
                 # same text via AGENTS.md once a full sync has taken place.
                 try:
@@ -201,7 +203,7 @@ def rules_context(root: Path, data: dict, *, index=False, reset=False, prompt: s
                 except (OSError, ValueError):
                     pass
             matched.append(f"## {relative}\n{body.strip()}")
-        elif not index and path.name != GAMEPLAY_BRIEF and data.get("hook_event_name") == "PreToolUse":
+        elif not index and path.name not in (GAMEPLAY_BRIEF, WORKSPACE_RULE) and data.get("hook_event_name") == "PreToolUse":
             matched.append(relative + "（本会话已载入）")
     if reset and data.get("hook_event_name") == "PreCompact":
         # The host may discard PreCompact output with the old window.
@@ -461,6 +463,12 @@ def codex(action: str, data: dict) -> int:
                 found.append(path.stem)
         context(event, "可用专家：" + ", ".join(found) + "。按项目规则将独立子任务或复核委派给匹配专家，简单任务由主代理完成。" if found else "")
     elif action == "git":
+        if event == "PreToolUse" and harness_project(root):
+            import workspace_guard
+            reason = workspace_guard.check(root, data, host_name())
+            if reason:
+                print(reason, file=sys.stderr)
+                return 2
         errors, warnings = validate_git(root, data)
         if warnings:
             context(event, "\n".join(warnings))
@@ -473,6 +481,10 @@ def codex(action: str, data: dict) -> int:
         if action == "compact":
             context(event, hint + "\n" + data.get("_rule_index", ""))
     return 0
+
+
+def host_name():
+    return "codex" if os.environ.get("PLUGIN_ROOT") or os.environ.get("CODEX_THREAD_ID") else "claude"
 
 
 def main() -> int:
@@ -495,6 +507,14 @@ def main() -> int:
         prompt = data.get("prompt")
         if isinstance(prompt, str) and prompt.strip():
             root = project_root(data.get("cwd") or os.getcwd())
+            if harness_project(root):
+                import workspace_guard
+                try:
+                    answer = workspace_guard.on_prompt(root, data, host_name())
+                    if answer:
+                        messages.append(answer)
+                except OSError:
+                    messages.append("未能核实新建工程的单次授权，继续使用当前工程。")
             guidance = rules_context(root, data, prompt=prompt)
             if guidance:
                 messages.append(guidance)
@@ -505,7 +525,7 @@ def main() -> int:
     # exports neither. A payload field such as "model" is not a host marker: Claude
     # payloads may carry one too, and matching on it silently downgraded Claude sessions
     # to the Codex one-line reminders.
-    is_codex = bool(os.environ.get("PLUGIN_ROOT") or os.environ.get("CODEX_THREAD_ID"))
+    is_codex = host_name() == "codex"
     if action == "rules":
         root = project_root(data.get("cwd") or os.getcwd())
         context(data.get("hook_event_name") or "PostToolUse", rules_context(root, data))

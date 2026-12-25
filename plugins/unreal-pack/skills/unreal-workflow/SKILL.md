@@ -5,6 +5,10 @@ description: "Unreal Engine 专家入口：C++、Blueprint、GAS、UMG、复制�
 
 # Unreal 工作流
 
+先核对当前项目根、`.uproject` 绝对路径、分支、目标配置和正在运行的编辑器。开发、编译和 PIE 默认使用同一份工程。模块被占用时，说明受影响的验证步骤，优先做不冲突的检查。确需关闭编辑器先请开发者保存并确认，不自行结束进程、另开工作树或复制工程。遇到文件登记冲突先按 Core 的 task-finish 核对并接续原任务。
+
+报告 PIE 结果时核对实际启动的工程、加载的模块和新改动。若仅在获准的临时副本中通过，明确原工程尚未验收及回迁条件。不要让开发者把临时目录当成日常验收入口。
+
 涉及资源交付时，在写入前用 Core 的 task-finish 登记路径。材质预览优先不落盘。需要试验关卡时放在个人 Developers 下独立的 XGH_Tasks 执行号目录，禁止清空 Developers 或 Tests。
 
 在有授权的 UE 编辑器 Python 环境中，可用 `runpy.run_path(插件内脚本的绝对路径)["audit"](["/Game/Art/MI_Snow"])` 调用[只读依赖检查](../../scripts/task_asset_audit.py)。按实际包名替换示例，查看 depends、usedBy 和 risks。遇到缺失、重定向、脏包或试验区引用时先核对。还要检查配置、数据表、动态路径、外部 Actor、源件、旧版烘焙脚本、评审链接和加载复测。检查器只覆盖注册表可见的内容。

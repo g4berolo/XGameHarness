@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -273,10 +274,12 @@ class CodexIntegration(unittest.TestCase):
         self.assertIn("插件内置 rules/feature-scope.md", old.stdout)
         folder.mkdir()
         (folder / "gameplay-intent.md").write_text("项目自审摘要", encoding="utf-8")
+        (folder / "project-workspace.md").write_text("项目工程目录约定", encoding="utf-8")
         (folder / "feature-scope.md").write_text(
             '---\npaths:\n  - "Special/**"\n---\n项目定制条件', encoding="utf-8")
         out = self.hook("language", prompt).stdout
         self.assertIn("项目自审摘要", out)
+        self.assertIn("项目工程目录约定", out)
         self.assertNotIn("插件内置", out)
         self.assertNotIn("项目定制条件", out)
         self.assertNotIn("项目定制条件", self.hook("rules", {"tool_input":{"file_path":"Game/src/A.cpp"}}).stdout)
@@ -286,6 +289,77 @@ class CodexIntegration(unittest.TestCase):
         self.assertIn("项目定制", entry)
         self.assertNotIn("项目自审摘要", entry)
         self.assertNotIn("新增状态前", entry)
+
+    def test_workspace_guard_requires_exact_one_time_consent(self):
+        self.init()
+        with tempfile.TemporaryDirectory() as home:
+            self.env["LOCALAPPDATA"] = home
+            for host in ("claude", "codex"):
+                tool = "Bash" if host == "claude" else "exec_command"
+                key = "command" if host == "claude" else "cmd"
+                command = "git worktree add -b feature/UI --no-track ../NH-ui216 origin/main"
+                def attempt(cmd=command, **extra):
+                    return self.hook("git", {"tool_name": tool, "hook_event_name": "PreToolUse",
+                                             "tool_input": {key: cmd}, **extra}, host=host)
+                def authorize(result):
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    phrase = re.search("允许新建工程 [a-f0-9]{10}", result.stderr)[0]
+                    response = self.hook("language", {"prompt": phrase}, host=host)
+                    self.assertIn("重试原命令", response.stdout)
+                first = attempt()
+                self.assertEqual(first.returncode, 2, first.stderr)
+                self.hook("language", {"prompt": "继续，直接推送就好"}, host=host)
+                authorize(attempt())
+                self.assertEqual(attempt(agent_id="other").returncode, 2)
+                self.assertEqual(attempt(session_id="unrelated").returncode, 2)
+                self.assertEqual(attempt().returncode, 0)
+                authorize(attempt())
+                self.assertEqual(attempt(command+" && git status").returncode, 2)
+                self.assertEqual(attempt().returncode, 2)
+                self.assertEqual(attempt(session_id="").returncode, 2)
+            for grant in Path(home).rglob("*"):
+                if grant.is_file():
+                    self.assertNotIn("NH-ui216", grant.read_text(encoding="utf-8"))
+
+    def test_workspace_guard_project_scope_and_common_commands(self):
+        def run(text):
+            return self.hook("git", {"tool_name": "PowerShell", "session_id": "",
+                                     "tool_input": {"command": text}})
+        self.assertEqual(run("git worktree add ../other").returncode, 0)
+        self.init()
+        self.git("remote", "add", "origin", "https://example.invalid/team/game.git")
+        client = self.project / "client"
+        client.mkdir()
+        (client / "Sample.uproject").write_text("{}")
+        for command in ['git -C "." worktree add --detach ../temp HEAD',
+                        'git status; git.exe -c core.longpaths=true worktree add ../temp',
+                        'git clone --local . ../copy', 'git clone https://example.invalid/team/game.git ../temp',
+                        'Copy-Item -LiteralPath "." -Recurse -Destination ../temp',
+                        'cp -a ./ ../temp', 'robocopy client ../client /E', 'xcopy . ../copy /S']:
+            with self.subTest(command=command):
+                self.assertEqual(run(command).returncode, 2)
+        for command in ['git worktree list --porcelain', 'git worktree add --help',
+                        'git clone https://example.invalid/lib ../lib', 'git status',
+                        'echo "git worktree add ../temp"', 'rg "worktree add" .',
+                        'Copy-Item -Recurse ./client/Content ./work', 'cp ./project.txt .',
+                        'UnrealEditor.exe client/Sample.uproject -game']:
+            with self.subTest(command=command):
+                self.assertEqual(run(command).returncode, 0)
+        self.assertEqual(self.hook("git", {"tool_name":"Agent", "session_id":"",
+                                          "tool_input":{"isolation":"worktree"}}).returncode, 2)
+
+    def test_workspace_rule_present_without_skill_or_hooks(self):
+        self.write_roster()
+        self.assertIn("副本验证单列", self.hook("language", {"prompt":"改下按钮"}).stdout)
+        self.init()
+        entry = self.project / "AGENTS.md"
+        rule = self.project / ".claude/rules/project-workspace.md"
+        self.assertIn("副本验证单列", rule.read_text(encoding="utf-8"))
+        self.assertIn("副本验证单列", entry.read_text(encoding="utf-8"))
+        rule.write_text("本项目自定义约定", encoding="utf-8")
+        self.cli("sync")
+        self.assertIn("project-workspace.md", entry.read_text(encoding="utf-8"))
+        self.assertNotIn("副本验证单列", entry.read_text(encoding="utf-8"))
 
     def test_gameplay_recheck_after_compaction_and_partial_upgrade(self):
         self.init()

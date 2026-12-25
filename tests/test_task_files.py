@@ -233,6 +233,117 @@ class TaskFiles(unittest.TestCase):
                 self.cmd("purge", confirm="wrong")
             self.assertEqual(self.cmd("purge", confirm=plan["plan"])["purged"], 1)
 
+    def test_conflicts_continue_original_and_hide_other_owners(self):
+        self.begin()
+        self.cmd("reserve", paths=["file.txt"])
+        self.write("file.txt", "new UI")
+        self.cmd("record", paths=["file.txt"], kind="deliver", depends=["input.txt"])
+        details = self.cmd("conflicts", paths=["file.txt", "input.txt"], session="my-chat")
+        claim = details["files"][0]["claims"][0]
+        self.assertTrue(claim["sameSession"] and claim["sameBase"] and claim["recorded"])
+        self.assertEqual(details["files"][1]["dependencies"][0]["id"], self.key)
+        self.assertFalse(self.cmd("conflicts", paths=["file.txt"], session="other")["files"][0]["claims"][0]["sameSession"])
+        self.assertEqual(self.cmd("reserve", paths=["file.txt", "more.cpp"])["registered"], 2)
+        self.assertTrue(any(f["kind"] == "deliver" for f in self.cmd("plan")["files"]))
+        with patch.dict(os.environ, XGS_STUDIO_PROJECT=str(self.root), XGS_STUDIO_LOGIN="bob"):
+            other = self.cmd("conflicts", paths=["file.txt", "input.txt"], session="my-chat")
+            self.assertEqual(other["files"][0]["claims"], [{"otherOwner": True}])
+            self.assertNotIn(self.key, json.dumps(other))
+        self.write("file.txt", "concurrent edits")
+        with self.assertRaises(ValueError):
+            self.cmd("reserve", paths=["file.txt"])
+
+    def test_external_commit_releases_only_verified_files(self):
+        scratch = self.begin()
+        original = self.key
+        self.cmd("reserve", paths=["file.txt", "input.txt"])
+        self.write("file.txt", "delivered via git")
+        self.cmd("record", paths=["file.txt"], kind="deliver")
+        (scratch / "evidence.log").write_text("keep")
+        self.git("add", "file.txt")
+        self.git("commit", "-m", "external commit")
+        self.write("unrelated.txt", "keep staged")
+        self.git("add", "unrelated.txt")
+        plan = self.cmd("reconcile", paths=["file.txt"])
+        self.assertFalse(plan["requiresHandoff"])
+        with self.assertRaises(ValueError):
+            self.cmd("reconcile", paths=["file.txt"], confirm="stale")
+        self.begin()
+        with self.assertRaisesRegex(ValueError, "conflicts"):
+            self.cmd("reserve", paths=["file.txt"])
+        got = self.cmd("reconcile", id=original, paths=["file.txt"], confirm=plan["plan"])
+        self.assertEqual((got["registered"], got["status"], got["commit"]), (1, "active", None))
+        self.cmd("reserve", paths=["file.txt"])
+        with self.assertRaisesRegex(ValueError, "conflicts"):
+            self.cmd("reserve", paths=["input.txt"])
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "unrelated.txt")
+        self.assertEqual((scratch / "evidence.log").read_text(), "keep")
+        self.assertEqual(self.git("rev-parse", "HEAD"), plan["head"])
+
+    def test_unrecorded_legacy_claim_needs_handoff_and_fresh_plan(self):
+        self.begin()
+        self.cmd("reserve", paths=["file.txt"])
+        self.git("commit", "--allow-empty", "-m", "unrelated")
+        with self.assertRaises(ValueError):
+            self.cmd("reconcile", paths=["file.txt"], handoff=True)
+        self.write("file.txt", "new")
+        self.git("commit", "-am", "other work")
+        plan = self.cmd("reconcile", paths=["file.txt"])
+        self.assertTrue(plan["requiresHandoff"])
+        with self.assertRaisesRegex(ValueError, "交接"):
+            self.cmd("reconcile", paths=["file.txt"], confirm=plan["plan"])
+        self.git("commit", "--allow-empty", "-m", "new base")
+        with self.assertRaises(ValueError):
+            self.cmd("reconcile", paths=["file.txt"], confirm=plan["plan"], handoff=True)
+        token = self.cmd("reconcile", paths=["file.txt"])["plan"]
+        self.write("file.txt", "local")
+        with self.assertRaises(ValueError):
+            self.cmd("reconcile", paths=["file.txt"], confirm=token, handoff=True)
+        self.write("file.txt", "new")
+        done = self.cmd("reconcile", paths=["file.txt"], confirm=token, handoff=True)
+        self.assertEqual((done["status"], done["pushed"]), ("closed", False))
+        self.assertEqual(self.cmd("conflicts", paths=["file.txt"])["files"][0]["claims"], [])
+
+    def test_reconcile_rejects_conflicts_dependency_drift_and_wrong_branch(self):
+        self.begin()
+        self.cmd("reserve", paths=["file.txt"])
+        self.write("file.txt", "done")
+        self.cmd("record", paths=["file.txt"], kind="deliver", depends=["input.txt"])
+        self.git("commit", "-am", "external")
+        self.git("switch", "-q", "-c", "unrelated")
+        with self.assertRaises(ValueError):
+            self.cmd("reconcile", paths=["file.txt"])
+        self.git("switch", "-q", "main")
+        self.write("input.txt", "changed")
+        with self.assertRaisesRegex(ValueError, "依赖"):
+            self.cmd("reconcile", paths=["file.txt"])
+        self.write("file.txt", "other work")
+        self.git("commit", "-am", "superseded")
+        with self.assertRaisesRegex(ValueError, "依赖"):
+            self.cmd("reconcile", paths=["file.txt"], handoff=True)
+
+    def test_reconcile_superseded_requires_historical_proof_and_handoff(self):
+        self.begin()
+        self.cmd("reserve", paths=["file.txt", "input.txt"])
+        self.write("file.txt", "verified")
+        self.write("input.txt", "never committed")
+        self.cmd("record", paths=["file.txt", "input.txt"], kind="deliver")
+        self.git("commit", "-m", "first delivery", "--", "file.txt")
+        historical = self.git("rev-parse", "HEAD")
+        self.write("file.txt", "other work")
+        self.write("input.txt", "different")
+        self.git("commit", "-am", "superseded")
+        with self.assertRaisesRegex(ValueError, "不一致"):
+            self.cmd("reconcile", paths=["input.txt"], handoff=True)
+        plan = self.cmd("reconcile", paths=["file.txt"])
+        self.assertEqual(plan["files"][0]["recordedCommit"], historical)
+        self.assertEqual(plan["files"][0]["evidence"], "superseded")
+        with self.assertRaisesRegex(ValueError, "交接"):
+            self.cmd("reconcile", paths=["file.txt"], confirm=plan["plan"])
+        self.cmd("reconcile", paths=["file.txt"], confirm=plan["plan"], handoff=True)
+        self.assertEqual(self.git("show", "HEAD:file.txt"), "other work")
+        self.assertTrue(self.cmd("conflicts", paths=["input.txt"])["files"][0]["claims"])
+
     def test_cross_task_and_user(self):
         self.begin()
         self.cmd("reserve", paths=["file.txt"])

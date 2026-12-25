@@ -2,6 +2,8 @@
 
 涉及文件交付时，写入前先按[任务收尾](../skills/task-finish/SKILL.md)登记范围，完成时核对成品、过程文件、记忆和待定项。
 
+默认在开发者打开的工程就地开发、编译与验收。委派明确项目根、执行号和互不重叠的文件范围，主代理统一登记与交付。登记冲突先查 `conflicts` 并协调工作，禁止为并行或验证自行新建副本。确需隔离按[工程目录约定](../rules/project-workspace.md)办理。
+
 > **Codex / Claude 共用说明（1.2.0）**：Codex 先读 [运行时约定](codex-runtime.md)。
 > 下文 Claude 的 Skill/Agent 工具、`/命令`、缓存与 settings 安装步骤仅适用 Claude；
 > Codex 的调用、项目级 agents、hook 信任和任务记忆按运行时约定执行。`.claude/team.json`
