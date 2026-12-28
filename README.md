@@ -63,7 +63,7 @@ Blender pack 不依赖 UE，两个 pack 可组合做真正的引擎导入验收�
 
 | 插件 | 内容 | 适用 |
 |---|---|---|
-| `game-studio-core` | 28 个自研流程 skills（/how-to-do、/start、/brainstorm、/explore-design、/design-system、/sprint-plan、/gate-check、/project-init、/harness-upgrade、/sync-rules、/handbook…）+ 1 个 vendored 第三方 skill（`archify` 画架构/流程/时序/数据流/状态机图，见下）+ 8 个设计 agents（producer、creative-director、technical-director、narrative-director、*-designer）+ 8 个 hooks（session-state 恢复 / 身份解析 / R2 语言注入 / rules 注入 / git 校验；另有 `resolve-identity.sh` 为共享库非 hook）+ 通用 rules 源 + 流程 docs、模板、操作手册、项目接入模板 | 所有游戏项目 |
+| `game-studio-core` | 32 个自研流程 skills（/how-to-do、/start、/brainstorm、/explore-design、/design-system、/sprint-plan、/gate-check、/project-init、/harness-upgrade、/sync-rules、/handbook…）+ 3 个第三方技能（`archify`、`frontend-design`、`unslop`）+ 8 个设计 agents（producer、creative-director、technical-director、narrative-director、*-designer）+ 8 个 hooks（session-state 恢复 / 身份解析 / R2 语言注入 / rules 注入 / git 校验；另有 `resolve-identity.sh` 为共享库非 hook）+ 通用 rules 源 + 流程 docs、模板、操作手册、项目接入模板 | 所有游戏项目 |
 | `unreal-pack` | 1 个 unreal-workflow skill + 5 个 UE 专家 agents（unreal-specialist、ue-blueprint/gas/umg/replication-specialist）+ UE path-scoped rules 源（gameplay/ai/ui/test） | 仅 UE 项目 |
 | `blender-pack` | 1 个 blender-workflow skill + blender-artist / asset-reviewer 两个角色 + 本地 MCP/CLI 执行器、五视图、网格检查、导出回读 | 需要 3D 资产的项目；需本机 Blender |
 
@@ -81,6 +81,16 @@ Blender pack 不依赖 UE，两个 pack 可组合做真正的引擎导入验收�
 > 不要直接改** —— `.gitattributes` 给该路径设了 `-text` 关掉行尾转换，保证随时能对
 > SHA-256。来源、校验方法、升级步骤、它那个低频联网版本检查怎么关、品牌图标的许可
 > 注意事项，见 [`plugins/game-studio-core/docs/vendored-archify.md`](plugins/game-studio-core/docs/vendored-archify.md)。
+
+### 界面设计与评审
+
+在接入 Harness 的项目里，Claude Code 和 Codex 会在界面设计、重构或评审请求中收到选用技能的提示。也可以直接点名。
+
+- 设计新界面或重构布局时，用 [`game-studio-core:frontend-design`](plugins/game-studio-core/skills/frontend-design/SKILL.md) 确定视觉方向和交互方式。
+- 评审已有界面或在实现后自查时，用 [`game-studio-core:unslop`](plugins/game-studio-core/skills/unslop/SKILL.md) 检查操作路径、层级、间距、配色和动效。
+- 写中文按钮、提示和报错时，配合 [`game-studio-core:natural-chinese`](plugins/game-studio-core/skills/natural-chinese/SKILL.md) 检查读者能否看懂下一步。
+
+触发提示不会自己执行脚本。远程连接器仅同步 Markdown 时可读文字规则，配图和脚本留在完整插件中。两份改编版的来源与许可见各自的技能文件。
 
 ## 图
 

@@ -112,6 +112,24 @@ def harness_project(root: Path) -> bool:
     ))
 
 
+def ui_skill_hint(prompt: str) -> str:
+    # Keep ordinary gameplay, build and Git requests free of UI instructions.
+    surface = re.search(
+        r"界面|面板|页面|网页|前端|控件|弹窗|按钮|输入框|交互设计|排版|动效|"
+        r"(?<![a-z])(?:ui(?:ux)?|ux|hud|umg|front[- ]?end|dashboard|website)(?![a-z])",
+        prompt, re.I)
+    intent = re.search(
+        r"设计|重做|重构|新建|创建|开发|实现|制作|做一个|做个|改版|调整|修改|改一下|"
+        r"优化|美化|评审|审查|检查|打磨|润色|可读性|易用性|不清晰|不明显|"
+        r"\b(?:design|redesign|build|create|polish|improve|review|audit|refactor|implement)\b",
+        prompt, re.I)
+    if not ((surface and intent) or re.search(r"\b(?:frontend-design|unslop)\b", prompt, re.I)):
+        return ""
+    return ("按任务选用界面技能。设计或重构用 game-studio-core:frontend-design，"
+            "评审、打磨或实现后自查用 game-studio-core:unslop，"
+            "中文界面文案配合 game-studio-core:natural-chinese。仅要求评审时不改文件。")
+
+
 def rule_sources(root: Path, prompt: str | None):
     folder = root / ".claude/rules"
     active = harness_project(root)
@@ -509,6 +527,9 @@ def main() -> int:
             root = project_root(data.get("cwd") or os.getcwd())
             if harness_project(root):
                 import workspace_guard
+                hint = ui_skill_hint(prompt)
+                if hint:
+                    messages.append(hint)
                 try:
                     answer = workspace_guard.on_prompt(root, data, host_name())
                     if answer:

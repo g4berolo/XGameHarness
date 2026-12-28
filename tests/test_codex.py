@@ -962,6 +962,37 @@ class CodexIntegration(unittest.TestCase):
         self.assertEqual(self.hook("git", {"tool_input": {"cmd": "git commit -m test", "workdir": str(other)}}).returncode, 0)
         self.assertEqual(self.hook("git", {"tool_input": {"cmd": f'git -C "{other}" commit -m test'}}).returncode, 0)
 
+    def test_ui_skill_guidance_is_project_and_prompt_scoped(self):
+        def response(prompt, host):
+            result = self.hook("language", {"prompt": prompt}, host=host)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+
+        for host in ("codex", "claude"):
+            self.assertNotIn("game-studio-core:unslop", response("设计一个界面", host))
+        self.write_roster()
+        for host in ("codex", "claude"):
+            for prompt in ("优化看板面板的排版", "Review the HUD", "用 unslop 看一下"):
+                hint = response(prompt, host)
+                for skill in ("frontend-design", "unslop", "natural-chinese"):
+                    self.assertIn("game-studio-core:" + skill, hint)
+                self.assertIn("仅要求评审时不改文件", hint)
+            for prompt in ("优化战斗数值", "build the guild", "面板在哪里打开？"):
+                self.assertNotIn("game-studio-core:unslop", response(prompt, host))
+
+    def test_vendored_ui_skill_references(self):
+        skills = CORE / "skills"
+        for name in ("frontend-design", "unslop"):
+            path = skills / name
+            entry = (path / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("name: " + name + "\n", entry)
+            self.assertIn("../natural-chinese/SKILL.md", entry)
+        self.assertTrue((skills / "frontend-design/LICENSE.md").is_file())
+        self.assertIn("references/design-tokens.md", entry)
+        self.assertTrue((skills / "unslop/references/design-tokens.md").is_file())
+        for doc in (skills / "unslop").rglob("*.md"):
+            self.assertNotIn("!`", doc.read_text(encoding="utf-8"), doc)
+
     def test_shared_language_reminder(self):
         env = dict(os.environ)
         env.pop("PLUGIN_ROOT", None)
