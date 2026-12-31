@@ -220,6 +220,159 @@ class TaskFiles(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.cmd("advance", head=self.git("rev-parse", "HEAD"))
 
+    def test_record_after_fast_forward_requires_exact_review(self):
+        self.begin()
+        paths = ["output/修订稿.md", "file.txt"]
+        self.cmd("reserve", paths=paths)
+        for p in paths:
+            self.write(p, "my draft")
+        self.write("art.txt")
+        self.git("add", "art.txt")
+        self.git("commit", "-m", "unrelated")
+        tip = self.git("rev-parse", "HEAD")
+        args = dict(paths=paths, kind="deliver", depends=["input.txt"])
+        with self.assertRaisesRegex(ValueError, "版本已变化"):
+            self.cmd("record", **args)
+        with self.assertRaisesRegex(ValueError, "任务文件需核对"):
+            self.cmd("advance", head=tip)
+        args["advanceHead"] = tip
+        plan = self.cmd("record", **args)
+        self.assertEqual(set(plan["files"]), set(paths))
+        self.assertTrue(self.cmd("plan")["blocked"])
+        self.write(paths[0], "other writer")
+        with self.assertRaisesRegex(ValueError, "预览"):
+            self.cmd("record", **args, confirm=plan["plan"])
+        self.assertFalse(self.cmd("conflicts", paths=paths)["files"][0]["claims"][0]["recorded"])
+        self.write(paths[0], "my draft")
+        self.cmd("record", **args, confirm=plan["plan"])
+        result = self.cmd("plan")
+        self.assertFalse(result["blocked"])
+        self.assertEqual({f["path"] for f in result["files"] if f["kind"] == "deliver"}, set(paths))
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+
+    def test_fast_forward_checks_new_dependencies_and_reverted_edits(self):
+        self.write("file.txt", "already dirty")
+        self.begin()
+        self.cmd("reserve", paths=["new.md"])
+        self.write("new.md")
+        self.git("commit", "--allow-empty", "-m", "unrelated")
+        args = dict(paths=["new.md"], kind="deliver", advanceHead=self.git("rev-parse", "HEAD"))
+        self.write("file.txt")
+        with self.assertRaisesRegex(ValueError, "开工时"):
+            self.cmd("record", **args, depends=["file.txt"])
+        self.git("add", "new.md")
+        with self.assertRaises(ValueError):
+            self.cmd("record", **args)
+        self.git("restore", "--staged", "new.md")
+        self.write("input.txt", "local edit")
+        with self.assertRaisesRegex(ValueError, "依赖"):
+            self.cmd("record", **args, depends=["input.txt"])
+        self.git("commit", "-am", "input change")
+        self.write("input.txt")
+        self.git("commit", "-am", "revert")
+        args["advanceHead"] = self.git("rev-parse", "HEAD")
+        with self.assertRaisesRegex(ValueError, "期间"):
+            self.cmd("record", **args, depends=["input.txt"])
+        self.git("add", "new.md")
+        self.git("commit", "-m", "same path")
+        self.git("rm", "--quiet", "--cached", "new.md")
+        self.git("commit", "-m", "untrack")
+        args["advanceHead"] = self.git("rev-parse", "HEAD")
+        with self.assertRaisesRegex(ValueError, "期间"):
+            self.cmd("record", **args)
+        self.assertTrue(self.cmd("plan")["blocked"])
+
+    def test_backfill_single_external_commit_is_separate_from_push(self):
+        self.begin()
+        paths = [f"output/{group}/修订{n}.md" for n in range(13) for group in ("gdd", "digest")]
+        self.cmd("reserve", paths=paths)
+        for p in paths:
+            self.write(p, p)
+        self.git("commit", "--allow-empty", "-m", "unrelated")
+        self.git("switch", "-q", "-c", "drafts")
+        self.git("add", "output")
+        self.git("commit", "-m", "external")
+        commit = self.git("rev-parse", "HEAD")
+        self.git("switch", "-q", "main")
+        self.git("commit", "--allow-empty", "-m", "parallel")
+        self.git("merge", "-q", "--no-ff", "drafts", "-m", "carry from second parent")
+        self.write("separate.txt")
+        self.git("add", "separate.txt")
+        args = dict(commit=commit, depends=["input.txt"])
+        plan = self.cmd("backfill", **args)
+        self.assertEqual({f["path"] for f in plan["files"]}, set(paths))
+        self.assertEqual(plan["externalCommit"], commit)
+        self.assertEqual(self.cmd("plan")["registered"], 26)
+        done = self.cmd("backfill", **args, confirm=plan["plan"])
+        self.assertEqual((done["registered"], done["status"], done["commit"], done["pushed"]),
+                         (0, "closed", None, False))
+        receipt = self.cmd("plan")["externalDeliveries"][0]
+        self.assertEqual(receipt["externalCommit"], commit)
+        self.assertEqual(len(receipt["files"]), 26)
+        self.assertIn("input.txt", receipt["depends"])
+        self.assertEqual(self.git("rev-parse", "HEAD"), plan["head"])
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "separate.txt")
+        with self.assertRaises(ValueError):
+            self.cmd("backfill", **args, confirm=plan["plan"])
+
+    def test_backfill_rejects_unrelated_files_stale_proof_and_dependency_changes(self):
+        self.begin()
+        self.cmd("reserve", paths=["new.md", "other.md"])
+        self.write("new.md")
+        self.git("add", "new.md")
+        self.git("commit", "-m", "external")
+        commit = self.git("rev-parse", "HEAD")
+        plan = self.cmd("backfill", commit=commit, depends=["input.txt"])
+        self.write("other.md")
+        self.write("foreign.txt")
+        self.git("add", "other.md", "foreign.txt")
+        self.git("commit", "-m", "mixed")
+        with self.assertRaises(ValueError):
+            self.cmd("backfill", commit=self.git("rev-parse", "HEAD"))
+        with self.assertRaisesRegex(ValueError, "预览"):
+            self.cmd("backfill", commit=commit, depends=["input.txt"], confirm=plan["plan"])
+        self.write("input.txt", "changed")
+        with self.assertRaisesRegex(ValueError, "依赖"):
+            self.cmd("backfill", commit=commit, depends=["input.txt"])
+        self.git("commit", "-am", "dependency changed")
+        with self.assertRaisesRegex(ValueError, "依赖"):
+            self.cmd("backfill", commit=commit, depends=["input.txt"])
+        args = dict(commit=commit, depends=["input.txt"], historyOnly=True)
+        history = self.cmd("backfill", **args)
+        self.assertEqual(history["sourceBlobs"]["input.txt"], self.git("rev-parse", commit + ":input.txt"))
+        with self.assertRaises(ValueError):
+            self.cmd("backfill", **args, confirm=plan["plan"])
+        result = self.cmd("backfill", **args, confirm=history["plan"])
+        self.assertEqual((result["registered"], result["status"], result["released"]), (2, "active", []))
+        self.assertEqual(self.cmd("plan")["historicalEvidence"][0]["externalCommit"], commit)
+        self.assertNotIn("externalDeliveries", self.cmd("plan"))
+        self.write("new.md", "changed")
+        self.git("commit", "-am", "superseded")
+        self.write("new.md")
+        self.git("commit", "-am", "revert")
+        with self.assertRaisesRegex(ValueError, "期间"):
+            self.cmd("backfill", commit=commit)
+        with self.assertRaisesRegex(ValueError, "期间"):
+            self.cmd("backfill", **args)
+        self.assertEqual(self.cmd("plan")["registered"], 2)
+
+    def test_backfill_never_accepts_changed_source_before_delivery_or_replaced_objects(self):
+        self.begin()
+        self.cmd("reserve", paths=["new.md"])
+        self.write("input.txt", "different source")
+        self.git("commit", "-am", "changed while writing")
+        self.write("new.md")
+        self.git("add", "new.md")
+        self.git("commit", "-m", "external")
+        commit = self.git("rev-parse", "HEAD")
+        for historical in (False, True):
+            with self.assertRaisesRegex(ValueError, "期间"):
+                self.cmd("backfill", commit=commit, depends=["input.txt"], historyOnly=historical)
+        self.git("replace", self.git("rev-parse", "HEAD:input.txt"), self.git("rev-parse", "HEAD:new.md"))
+        with self.assertRaisesRegex(ValueError, "对象替换"):
+            self.cmd("backfill", commit=commit)
+        self.assertEqual(self.cmd("plan")["registered"], 1)
+
     def test_retention(self):
         scratch = self.begin()
         (scratch / "a.log").write_bytes(b"cached")

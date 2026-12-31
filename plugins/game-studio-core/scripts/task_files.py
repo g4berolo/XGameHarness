@@ -266,8 +266,76 @@ def recorded_revision(root, base, tip, path, expected):
     return None
 
 
+def check_history_source(root):
+    check(not os.environ.get("GIT_REPLACE_REF_BASE")
+          and not git(root, "for-each-ref", "--count=1", "--format=%(refname)", "refs/replace/"),
+          "仓库有 Git 对象替换，无法核实原始提交")
+
+
+def check_untouched(root, base, tip, paths, *, allow_inherited=False):
+    """A final tree diff misses edits that were subsequently reverted."""
+    if base == tip:
+        return
+    names = git(root, "log", "--format=", "--full-history", "-m", "--no-renames", "--name-only",
+                "-z", base + ".." + tip).split("\0")
+    protected = {p.casefold() for p in paths}
+    overlap = sorted({p for p in names if p.casefold() in protected})
+    if not overlap:
+        return
+    if allow_inherited:
+        # A later merge can carry the original file unchanged from its second parent.
+        # Inspect every relevant descendant tree, including intervening edits later reverted.
+        revisions = git(root, "rev-list", "--full-history", "--ancestry-path",
+                        base + ".." + tip, "--", *overlap).splitlines()
+        if all(not git(root, "diff", "--no-renames", "--name-only", "-z", base, rev, "--", *overlap)
+               for rev in revisions):
+            return
+    raise ValueError("期间有提交涉及本任务的文件或依赖，保留原登记")
+
+
+def external_proof(root, task, tip, req, rows):
+    """Only a single, exact additions-only commit can document previously unrecorded work."""
+    check_history_source(root)
+    commit = req["commit"]
+    check(len(commit) == len(tip) and re.fullmatch("[0-9a-f]+", commit), "请提供完整的提交号")
+    parents = git(root, "rev-list", "--parents", "-1", commit).split()
+    base = task["head"]
+    check(len(parents) == 2 and parents[0] == commit
+          and git(root, "merge-base", base, parents[1]) == base
+          and git(root, "merge-base", commit, tip) == commit,
+          "仅支持原基线之后、当前分支可达的单父提交")
+    raw = git(root, "diff-tree", "-r", "--raw", "--no-abbrev", "--no-renames", "-z",
+              parents[1], commit).split("\0")[:-1]
+    blobs = {}
+    for header, path in zip(raw[::2], raw[1::2], strict=True):
+        _, mode, _, oid, op = header.split()
+        claim = task["claims"].get(path)
+        check(op == "A" and mode in ("100644", "100755") and claim and claim["before"] is None
+              and not claim.get("after") and Path(path).suffix.lower() not in UE,
+              f"提交必须只含原执行号预留、尚未记录的新普通文件，需另行核对 {path}")
+        blobs[path] = oid
+    check(blobs, "提交没有可补登记的文件")
+    historical = req.get("historyOnly") is True
+    deps, sources = {}, {}
+    dirty = rows | originals(task)
+    for dep in req.get("depends", []):
+        file = checked(root, dep)
+        check(dep.casefold() not in dirty and unchanged(root, dep), f"依赖需核对 {dep}")
+        fields = git(root, "ls-tree", "-z", commit, "--", dep).partition("\t")[0].split()
+        check(len(fields) == 3 and fields[0] in ("100644", "100755"), f"原提交缺少普通依赖文件 {dep}")
+        sources[dep] = fields[2]
+        deps[dep] = fingerprint(file)
+    protected = blobs.keys() | deps.keys()
+    check_untouched(root, base, parents[1], protected)
+    check_untouched(root, commit, tip, blobs if historical else protected, allow_inherited=True)
+    check(not {p.casefold() for p in blobs}.intersection(d.casefold() for d in deps),
+          "补登记的新增文件不能同时作为原有依赖")
+    return dict(externalCommit=commit, base=base, depends=deps, sourceBlobs=sources,
+                blobs=blobs, historyOnly=historical)
+
+
 def reconcile_claims(root, home, folder, task, req, server):
-    """Retire selected local reservations only. Never attribute a commit, edit Git or remove files."""
+    """Review local reservations. Only explicit backfill can attach an external delivery."""
     tip, branch = current(root)
     check(task["status"] == "active" and not task["commit"] and not task.get("pending")
           and not task.get("moving"), "仅可核对未交付且没有中断操作的活动任务")
@@ -275,9 +343,10 @@ def reconcile_claims(root, home, folder, task, req, server):
           and remote(root, branch) == task["remote"]
           and git(root, "merge-base", tip, task["head"]) == task["head"],
           "需在原分支和上游核对后续提交，不能按登记时间释放")
-    paths = sorted(set(req["paths"]))
-    check(paths and all(p in task["claims"] for p in paths), "请指定原执行号下已登记的文件")
     rows = {p.casefold() for p in changes(root)}
+    proof = external_proof(root, task, tip, req, rows) if req["action"] == "backfill" else None
+    paths = sorted(proof["blobs"] if proof else set(req["paths"]))
+    check(paths and all(p in task["claims"] for p in paths), "请指定原执行号下已登记的文件")
     occupied, inputs = active_paths(home, task["id"])
     for p, rec in task["claims"].items():
         if p not in paths:
@@ -293,7 +362,16 @@ def reconcile_claims(root, home, folder, task, req, server):
         check(git(root, "diff", "--no-renames", "--name-only", "-z", task["head"], tip, "--", p) == p + "\0",
               f"原基线之后没有此文件的提交变化 {p}")
         revision = None
-        if rec.get("after"):
+        if proof:
+            file = checked(root, p)
+            with file.open("rb") as stream:
+                check(file.stat().st_size <= 4 * 1024 * 1024
+                      and not stream.read(64).startswith(b"version https://git-lfs.github.com/spec/"),
+                      f"大文件或 LFS 指针需另行核对 {p}")
+            check(git(root, "hash-object", "--no-filters", "--", p) == proof["blobs"][p],
+                  f"文件与指定提交的原始字节不一致 {p}")
+            evidence = "external"
+        elif rec.get("after"):
             check(rec["kind"] == "deliver", f"用途待确认，保留原登记 {p}")
             if sha != rec["after"]:
                 revision = recorded_revision(root, task["head"], tip, p, rec["after"])
@@ -308,9 +386,14 @@ def reconcile_claims(root, home, folder, task, req, server):
             evidence = "handoff"
         files.append(dict(path=p, sha=sha, evidence=evidence, recordedCommit=revision))
     check(current(root) == (tip, branch), "核对期间版本已变化，请重试")
-    token = digest([str(root), task, tip, files, server])
-    handoff = any(f["evidence"] != "recorded" for f in files)
+    token = digest([str(root), task, tip, files, server] + ([proof] if proof else []))
+    handoff = any(f["evidence"] in ("handoff", "superseded") for f in files)
     if not req.get("confirm"):
+        if proof:
+            note = ("仅附原提交与当时的依赖证据，不认定当前交付、不解除占用。" if proof["historyOnly"] else
+                    "请逐项确认原任务已停写、文件归属及来源依赖。确认后补记外部提交并解除对应占用，不确认推送或验收。")
+            return dict(id=task["id"], head=tip, files=files, plan=token, **proof,
+                        note=note)
         return dict(id=task["id"], head=tip, files=files, requiresHandoff=handoff, plan=token,
                     note="仅解除本机登记，不认定交付。无完成记录或成果已被更新时，需开发者确认原任务已停止并同意交接。")
     check(req["confirm"] == token, "核对内容已变化，请重新预览")
@@ -318,12 +401,29 @@ def reconcile_claims(root, home, folder, task, req, server):
     check(all(fingerprint(checked(root, f["path"])) == f["sha"] for f in files)
           and current(root) == (tip, branch) and not git(root, "diff", "--cached", "--name-only", "--", *paths),
           "文件、暂存区或分支发生变化，请重新预览")
+    if proof:
+        check(all(fingerprint(checked(root, dep)) == sha and unchanged(root, dep)
+                  for dep, sha in proof["depends"].items()), "依赖发生变化，请重新预览")
+        check(current(root) == (tip, branch) and remote(root, branch) == task["remote"], "分支或上游发生变化")
+        # Do not set commit/pushed or create a pending operation: this is never a retryable push.
+        receipt = dict(head=tip, time=time.time_ns(), plan=token, files=files, **proof)
+        if proof["historyOnly"]:
+            history = task.setdefault("historicalEvidence", [])
+            check(not any(item["externalCommit"] == proof["externalCommit"] for item in history),
+                  "此提交已保留历史证据，请用 plan 回读")
+            history.append(receipt)
+            save(folder, task)
+            return dict(summary(task), historicalCommit=proof["externalCommit"], released=[])
+        task.setdefault("externalDeliveries", []).append(receipt)
     task.setdefault("released", []).append(dict(head=tip, time=time.time_ns(), plan=token, files=files,
                                                claims={p: task["claims"].pop(p) for p in paths}))
     if not task["claims"]:
         task["status"] = "closed"
     save(folder, task)
-    return dict(summary(task), released=paths)
+    result = dict(summary(task), released=paths)
+    if proof:
+        result["externalCommit"] = proof["externalCommit"]
+    return result
 
 
 def reserve(root, home, t, paths, rows, server):
@@ -406,6 +506,10 @@ def preview(root, home, t, rows, server):
     claims = {}
     if t:
         result.update(summary(t), recycled=len(t["recycled"]))
+        if t.get("externalDeliveries"):
+            result["externalDeliveries"] = t["externalDeliveries"]
+        if t.get("historicalEvidence"):
+            result["historicalEvidence"] = t["historicalEvidence"]
         claims = t["claims"]
         if branch != t["branch"] or head != (t["commit"] or t["head"]):
             result["blocked"].append("分支或提交已变动。请让 Agent 核对任务基线，确认文件没有重叠后再继续")
@@ -621,26 +725,50 @@ def apply_plan(root, folder, t, req, plan):
     return {**summary(t), "recycled": len(t["recycled"])}
 
 
-def advance(root, folder, t, expected):
+def advance(root, folder, t, expected, *, recovery=None, server=False):
     """Explicitly acknowledge intervening commits. Never rewrite history or adopt unrelated changes."""
     tip, branch = current(root)
     check(t["status"] == "active" and not t["commit"] and not t.get("pending"), "只能核对未交付的活动任务")
     check(branch == t["branch"] and expected == tip and tip != t["head"], "请先确认当前分支和完整提交号")
     check(remote(root, branch) == t["remote"] and git(root, "merge-base", tip, t["head"]) == t["head"],
           "上游变化或分支历史不同，不能更新基线")
-    protected = {p.casefold() for p in t["claims"]}
-    for rec in t["claims"].values():
-        protected.update(p.casefold() for p in rec.get("deps", {}))
-    names = git(root, "log", "--format=", "--full-history", "-m", "--no-renames", "--name-only",
-                "-z", t["head"] + ".." + tip).split("\0")
-    check(not protected.intersection(p.casefold() for p in names), "期间有提交涉及本任务的文件或依赖，保留原登记")
     rows = changes(root)
+    if recovery:
+        # Prepare only the named, initially reserved writes. Nothing is saved until both checks pass.
+        check_history_source(root)
+        paths = recovery["paths"]
+        check(paths and recovery["kind"] == "deliver", "快进补登记只支持已核对的成果")
+        check(not originals(t).intersection(d.casefold() for d in recovery.get("depends", [])),
+              "依赖在开工时已有改动，无法核实原始内容")
+        occupied, _ = active_paths(folder.parent, t["id"])
+        for p in paths:
+            rec = t["claims"].get(p)
+            check(rec and not rec.get("after") and category(p, t["owner"], server)[0] == "ask"
+                  and p.casefold() not in occupied, f"仅可核对本任务已预留且尚未记录的文件 {p}")
+            check(rows.get(p) == ("??" if rec["before"] is None else " M"),
+                  f"文件状态或暂存区需核对 {p}")
+        record(root, t, recovery, rows)
+    protected = set(t["claims"])
+    for rec in t["claims"].values():
+        protected.update(rec.get("deps", {}))
+    check_untouched(root, t["head"], tip, protected)
     for p, rec in t["claims"].items():
         check(fingerprint(checked(root, p)) == rec.get("after", rec["before"]), f"任务文件需核对 {p}")
         if rec.get("kind") == "deliver":
             problem = stale(root, p, rec, t["claims"], rows)
             check(not problem, problem)
-    check(current(root) == (tip, branch), "核对期间分支发生变化")
+    check(current(root) == (tip, branch) and remote(root, branch) == t["remote"], "核对期间分支或上游发生变化")
+    if recovery:
+        files = {p: t["claims"][p]["after"] for p in paths}
+        token = digest(["record", str(root), t, tip, files, server])
+        if not recovery.get("confirm"):
+            return dict(id=t["id"], base=t["head"], head=tip, files=files, plan=token,
+                        depends=t["claims"][paths[0]]["deps"],
+                        note="请核对变更、来源依赖和写入归属。确认后同时更新基线并登记成果，不提交文件。")
+        check(recovery["confirm"] == token, "核对内容已变化，请重新预览")
+        fresh = changes(root)
+        check(all(not stale(root, p, t["claims"][p], t["claims"], fresh) for p in paths)
+              and current(root) == (tip, branch), "文件或分支发生变化，请重新预览")
     t.setdefault("previousHeads", []).append(t["head"])
     t["head"] = tip
     save(folder, t)
@@ -708,7 +836,7 @@ def run(root, req, server=False):
         folder = checked(home, task_id)
         t = load(folder)
         server = server or t["server"]
-        if action == "reconcile":
+        if action in ("reconcile", "backfill"):
             return reconcile_claims(root, home, folder, t, req, server)
         if t.get("moving"):
             reconcile_move(root, folder, t, resume=action == "resume")
@@ -732,6 +860,9 @@ def run(root, req, server=False):
             save(folder, t)
             return summary(t)
         check(not t["commit"] and not t.get("pending") and t["status"] == "active", "交付已开始或任务已关闭")
+        if action == "record" and req.get("advanceHead") is not None:
+            return advance(root, folder, t, req["advanceHead"], recovery=req, server=server)
+        check(action != "record" or req.get("confirm") is None, "record --confirm 需配合 --advance-head 使用")
         check(current(root) == (t["head"], t["branch"]), "分支或版本已变化")
         if action == "reserve":
             reserve(root, home, t, req["paths"], changes(root), server)
@@ -752,7 +883,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", default=".")
     subs = parser.add_subparsers(dest="action", required=True)
-    for name in ("rpc", "list", "begin", "conflicts", "reconcile", "reserve", "record", "seal", "plan", "apply", "restore", "close", "resume", "purge", "advance"):
+    for name in ("rpc", "list", "begin", "conflicts", "reconcile", "backfill", "reserve", "record",
+                 "seal", "plan", "apply", "restore", "close", "resume", "purge", "advance"):
         cmd = subs.add_parser(name)
         if name == "begin":
             cmd.add_argument("--title", required=True)
@@ -764,8 +896,13 @@ def main():
             cmd.add_argument("paths", nargs="+")
         if name == "record":
             cmd.add_argument("--kind", choices=["deliver", "ask"], required=True)
-            cmd.add_argument("--depends", nargs="+", default=[])
+            cmd.add_argument("--advance-head", dest="advanceHead")
             cmd.add_argument("--ue-verified", dest="ueVerified", action="store_true")
+        if name == "backfill":
+            cmd.add_argument("--commit", required=True)
+            cmd.add_argument("--history-only", dest="historyOnly", action="store_true")
+        if name in ("record", "backfill"):
+            cmd.add_argument("--depends", nargs="+", default=[])
         if name == "apply":
             cmd.add_argument("--plan", required=True)
             cmd.add_argument("--paths", nargs="*", default=[])
@@ -775,7 +912,7 @@ def main():
             cmd.add_argument("--head", required=True)
         if name == "reconcile":
             cmd.add_argument("--handoff", action="store_true")
-        if name in ("purge", "reconcile"):
+        if name in ("purge", "reconcile", "backfill", "record"):
             cmd.add_argument("--confirm")
         if name in ("apply", "seal", "restore", "close", "resume", "advance"):
             cmd.add_argument("--confirm", action="store_true", required=True)
